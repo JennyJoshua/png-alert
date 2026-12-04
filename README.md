@@ -4,7 +4,7 @@ Know what's happening before you get there. PNG Alert is a mobile-first web app 
 
 ## Status
 
-First implementation (MVP), submitted as a pull request for review. Nothing here has been run against a live Supabase project or deployed. See "What is verified" below.
+MVP implementation merged to `main`. The core migrations have been applied to the dedicated PNG Alert Supabase project and the hosted schema has been verified read-only. The current Render service is an older preview deployment; the merged `main` version has not yet been deployed.
 
 ## What works
 
@@ -37,7 +37,7 @@ Without the environment variables the site renders in a safe "not connected" mod
 
 ### Database
 
-Apply `supabase/migrations/0001_init.sql` to a **new Supabase project dedicated to PNG Alert** (SQL editor or Supabase CLI). This repository does not create or modify any Supabase project, and must never share one with the PNG Materials Marketplace.
+The tracked core migrations are `supabase/migrations/20261106064000_png_alert_core_init.sql` and `supabase/migrations/20261106064100_png_alert_core_security_hardening.sql`. They have already been applied to the dedicated PNG Alert Supabase project. The hosted migration ledger records both as `png_alert_core_init` and `png_alert_core_security_hardening`. Do not reapply them manually. The existing social-foundation migration records were retained. Never point PNG Alert at the PNG Materials Marketplace project.
 
 Promote the first administrator after they sign up (run in the SQL editor):
 
@@ -54,7 +54,7 @@ npm ci             # clean install from package-lock.json
 npm run check      # lint, typecheck, tests, build, then the secret scan over the built output
 ```
 
-Tests include database tests that apply the real migration to an in-process Postgres (PGlite) with a small shim for the Supabase `auth` schema and roles. They exercise the workflow and RLS/permission rules. They do not exercise Supabase Auth, PostgREST or the Next.js routes against a live project.
+Tests include database tests that apply the tracked migrations to an in-process Postgres (PGlite) with a small shim for the Supabase `auth` schema and roles. They exercise workflow and RLS/permission rules. Separate read-only checks against the hosted project confirmed the core tables, public feed views, Auth profile trigger, and service-role workflow RPC grants. They do not exercise real Supabase Auth sign-up, PostgREST, or Next.js routes against the hosted project.
 
 ## Approval gates
 
