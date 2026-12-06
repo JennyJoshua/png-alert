@@ -18,7 +18,7 @@ vi.mock("@/lib/supabase", () => ({
   sessionClient: async () => ({ auth: {
     signOut: async () => ({}),
     signInWithPassword: async () => { state.signedIn++; return { error: null }; },
-    signUp: async (_credentials: any, options: any) => { state.signupOptions = options; return { data: { session: null }, error: null }; },
+    signUp: async (credentials: any) => { state.signupOptions = credentials.options; return { data: { session: null }, error: null }; },
     exchangeCodeForSession: async (code: string) => { state.confirmationCode = code; return { error: state.confirmationError }; },
   } }),
 }));
