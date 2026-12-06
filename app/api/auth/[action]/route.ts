@@ -4,6 +4,7 @@ import { isConfigured } from "@/lib/env";
 import { sessionClient } from "@/lib/supabase";
 import { formToObject } from "@/lib/validation";
 import { badForm, guard, readForm, redirectTo, safeNext } from "@/lib/http";
+import { canonicalPublicOrigin } from "@/lib/env";
 import { RateLimiter } from "@/lib/rate-limit";
 
 const limiter = new RateLimiter(10, 10 * 60_000);
@@ -30,7 +31,14 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ action: st
     const { error } = await sb.auth.signInWithPassword(p.data);
     return error ? redirectTo(req, "/login", { error: "Email or password is incorrect.", next }) : redirectTo(req, next);
   }
-  const { data, error } = await sb.auth.signUp(p.data);
+
+  // The confirmation email must return to this deployed app, never localhost or a forwarded host.
+  const origin = canonicalPublicOrigin(req.nextUrl.origin);
+  if (!origin) return redirectTo(req, "/login", { error: "The production website address is not configured." });
+  const { data, error } = await sb.auth.signUp({
+    ...p.data,
+    options: { emailRedirectTo: new URL("/auth/callback", origin).toString() },
+  });
   if (error) return redirectTo(req, "/login", { error: "Could not create that account. Try a different email or password.", next });
   return data.session ? redirectTo(req, next) : redirectTo(req, "/login", { ok: "Account created. Check your email to confirm it, then log in.", next });
 }
