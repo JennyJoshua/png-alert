@@ -5,6 +5,8 @@ vi.mock("server-only", () => ({}));
 const state = vi.hoisted(() => ({
   anonymous: false, viewer: null as null | { id: string; role: string },
   rpc: [] as { fn: string; args: any }[], signedIn: 0,
+  signupOptions: null as any, confirmationCode: null as string | null,
+  confirmationError: null as null | { message: string },
 }));
 vi.mock("@/lib/auth", () => ({
   currentViewer: async () => state.viewer,
@@ -13,7 +15,12 @@ vi.mock("@/lib/auth", () => ({
 }));
 vi.mock("@/lib/supabase", () => ({
   serviceClient: () => ({ rpc: async (fn: string, args: any) => { state.rpc.push({ fn, args }); return { error: null }; } }),
-  sessionClient: async () => ({ auth: { signOut: async () => ({}), signInWithPassword: async () => { state.signedIn++; return { error: null }; }, signUp: async () => ({ data: { session: null }, error: null }) } }),
+  sessionClient: async () => ({ auth: {
+    signOut: async () => ({}),
+    signInWithPassword: async () => { state.signedIn++; return { error: null }; },
+    signUp: async (_credentials: any, options: any) => { state.signupOptions = options; return { data: { session: null }, error: null }; },
+    exchangeCodeForSession: async (code: string) => { state.confirmationCode = code; return { error: state.confirmationError }; },
+  } }),
 }));
 
 import { POST as reports } from "@/app/api/reports/route";
@@ -21,6 +28,7 @@ import { POST as sources } from "@/app/api/sources/route";
 import { POST as moderation } from "@/app/api/moderation/route";
 import { POST as adminSources } from "@/app/api/admin/sources/route";
 import { POST as auth } from "@/app/api/auth/[action]/route";
+import { GET as authCallback } from "@/app/auth/callback/route";
 import { POST as incidentAction } from "@/app/api/incidents/[id]/[action]/route";
 
 const UUID = "6f1c1b0e-9c7b-4a43-8f55-0a3f6d3a2f10";
@@ -54,6 +62,7 @@ beforeEach(() => {
   vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "test-service-key");
   vi.stubEnv("ALLOW_ANONYMOUS_REPORTS", "false");
   state.anonymous = false; state.viewer = null; state.rpc = []; state.signedIn = 0;
+  state.signupOptions = null; state.confirmationCode = null; state.confirmationError = null;
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -127,6 +136,30 @@ describe("canonical origin trust", () => {
 });
 
 describe("authentication and authorisation", () => {
+  it("signup emails use the canonical production confirmation callback", async () => {
+    const req = post("/api/auth/signup", { email: "new@example.test", password: "correct-horse-battery" });
+    const res = await auth(req, ctx({ action: "signup" }));
+    expect(res.status).toBe(303);
+    expect(state.signupOptions).toEqual({ emailRedirectTo: "http://app.test/auth/callback" });
+    expect(new URL(res.headers.get("location")!).searchParams.get("ok")).toContain("Check your email");
+  });
+
+  it("confirmation callback exchanges the code and redirects to the login success message", async () => {
+    const req = new NextRequest("https://app.test/auth/callback?code=valid-code");
+    const res = await authCallback(req);
+    expect(state.confirmationCode).toBe("valid-code");
+    expect(res.status).toBe(303);
+    expect(res.headers.get("location")).toContain("/login?ok=Your+email+has+been+confirmed");
+  });
+
+  it("confirmation callback gives a safe message for missing or expired codes", async () => {
+    const missing = await authCallback(new NextRequest("https://app.test/auth/callback"));
+    expect(missing.headers.get("location")).toContain("/login?error=");
+    state.confirmationError = { message: "expired" };
+    const expired = await authCallback(new NextRequest("https://app.test/auth/callback?code=expired-code"));
+    expect(expired.headers.get("location")).toContain("/login?error=");
+  });
+
   it("reporting and link sharing require an account unless anonymous mode is explicitly enabled", async () => {
     for (const [path, fields, fn] of [["/api/reports", report, reports], ["/api/sources", source, sources]] as const) {
       const res = await fn(post(path, fields));
