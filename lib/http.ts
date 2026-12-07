@@ -27,14 +27,15 @@ export function safeNext(next: string | undefined | null, fallback = "/"): strin
 }
 
 export const MAX_FORM_BYTES = 64 * 1024;
+export const MAX_REPORT_FORM_BYTES = 2 * 1024 * 1024 + 64 * 1024;
 const FORM_TYPES = /^(application\/x-www-form-urlencoded|multipart\/form-data)/i;
 
 /** Reads a form body with a hard size cap and content-type check. Returns null for oversized, wrong-type or malformed bodies. */
-export async function readForm(req: NextRequest): Promise<FormData | null> {
+export async function readForm(req: NextRequest, maxBytes = MAX_FORM_BYTES): Promise<FormData | null> {
   const type = req.headers.get("content-type") ?? "";
   if (!FORM_TYPES.test(type)) return null;
   const declared = Number(req.headers.get("content-length") ?? "0");
-  if (Number.isFinite(declared) && declared > MAX_FORM_BYTES) return null;
+  if (Number.isFinite(declared) && declared > maxBytes) return null;
   const reader = req.body?.getReader();
   if (!reader) return null;
   const chunks: Uint8Array[] = [];
@@ -43,7 +44,7 @@ export async function readForm(req: NextRequest): Promise<FormData | null> {
     const { done, value } = await reader.read();
     if (done) break;
     size += value.byteLength;
-    if (size > MAX_FORM_BYTES) { await reader.cancel(); return null; }
+    if (size > maxBytes) { await reader.cancel(); return null; }
     chunks.push(value);
   }
   try { return await new Response(new Blob(chunks as BlobPart[]), { headers: { "content-type": type } }).formData(); } catch { return null; }

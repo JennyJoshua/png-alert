@@ -7,6 +7,11 @@ import { join } from "node:path";
 const SHIM = `
   create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
   create schema auth;
+  create schema storage;
+  create table storage.buckets (
+    id text primary key, name text not null, public boolean not null,
+    file_size_limit bigint, allowed_mime_types text[]
+  );
   create table auth.users (id uuid primary key default gen_random_uuid(), email text);
   create function auth.uid() returns uuid language sql stable as
     $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
@@ -18,6 +23,7 @@ export async function freshDb() {
   await db.exec(SHIM);
   await db.exec(readFileSync(join(process.cwd(), "supabase/migrations/20261106064000_png_alert_core_init.sql"), "utf8"));
   await db.exec(readFileSync(join(process.cwd(), "supabase/migrations/20261106064100_png_alert_core_security_hardening.sql"), "utf8"));
+  await db.exec(readFileSync(join(process.cwd(), "supabase/migrations/20261207100000_png_alert_report_media_storage.sql"), "utf8"));
   return db;
 }
 

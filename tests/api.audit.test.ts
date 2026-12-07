@@ -12,7 +12,7 @@ describe("static audit of app/api (fails if a future route skips a control)", ()
     const src = readFileSync(f, "utf8");
     expect([...src.matchAll(/export (?:async )?function ([A-Z]+)/g)].map((m) => m[1])).toEqual(["POST"]);
     expect(src).toMatch(/guard\(req/);
-    expect(src).toMatch(/readForm\(req\)/);
+    expect(src).toMatch(/readForm\(req(?:, [^)]+)?\)/);
     expect(src).not.toMatch(/req\.formData\(\)/);
     expect(src).toMatch(/safeParse\(/);
   });

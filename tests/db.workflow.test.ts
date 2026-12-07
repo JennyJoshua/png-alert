@@ -9,6 +9,51 @@ const publicRows = (q = "select * from public_incidents") => as(db, "anon", asyn
 const vote = (user: string, id: string, kind: "confirm" | "dispute", reason: string | null = null) =>
   as(db, "service_role", () => db.query("select cast_confirmation($1,$2,$3,$4)", [user, id, kind, reason]));
 
+describe("private report media storage", () => {
+  it("creates a private bucket with the same image types and 2 MB limit as the media table", async () => {
+    const bucket = (await db.query<any>("select id, public, file_size_limit, allowed_mime_types from storage.buckets where id='report-media'")).rows[0];
+    expect(bucket).toEqual({
+      id: "report-media",
+      public: false,
+      file_size_limit: 2097152,
+      allowed_mime_types: ["image/jpeg", "image/png", "image/webp"],
+    });
+  });
+
+  it("creates a pending incident and its media metadata in one database transaction", async () => {
+    const reporter = await newUser(db);
+    const path = `${reporter}/11111111-1111-4111-8111-111111111111.jpg`;
+    const id = (await as(db, "service_role", () => db.query<any>(
+      "select submit_incident_with_media($1,'roads_transport','Landslide on highway','Road is blocked near the turn-off, vehicles are turning back.','Western Highlands',null,'Kagamuga',null,null,'{}',$2,'image/jpeg',4096)",
+      [reporter, path]
+    ))).rows[0].submit_incident_with_media;
+    const media = (await db.query<any>("select incident_id, storage_path, mime_type, size_bytes from media where incident_id=$1", [id])).rows[0];
+    expect(media).toEqual({ incident_id: id, storage_path: path, mime_type: "image/jpeg", size_bytes: 4096 });
+    expect(await as(db, "anon", async () => (await db.query("select * from public_incidents")).rows)).toHaveLength(0);
+  });
+
+  it("rejects invalid media paths, types and sizes without creating an incident", async () => {
+    const reporter = await newUser(db);
+    const submitWith = (path: string, mime: string, size: number) => as(db, "service_role", () => db.query(
+      "select submit_incident_with_media($1,'roads_transport','Landslide on highway','Road is blocked near the turn-off, vehicles are turning back.','Western Highlands',null,'Kagamuga',null,null,'{}',$2,$3,$4)",
+      [reporter, path, mime, size]
+    ));
+    await expect(submitWith("someone-else/11111111-1111-4111-8111-111111111111.jpg", "image/jpeg", 1024)).rejects.toThrow(/invalid_media_path/);
+    await expect(submitWith(`${reporter}/11111111-1111-4111-8111-111111111111.pdf`, "application/pdf", 1024)).rejects.toThrow(/invalid_media_path|invalid_media/);
+    await expect(submitWith(`${reporter}/11111111-1111-4111-8111-111111111111.jpg`, "image/jpeg", 2097153)).rejects.toThrow(/invalid_media/);
+    expect((await db.query("select id from incidents")).rows).toHaveLength(0);
+  });
+
+  it("allows the media submission RPC only to service_role", async () => {
+    const signature = "public.submit_incident_with_media(uuid,incident_category,text,text,text,text,text,timestamp with time zone,text,text[],text,text,integer)";
+    const grants = (await db.query<any>(
+      "select has_function_privilege('anon',$1,'EXECUTE') as anon_exec, has_function_privilege('authenticated',$1,'EXECUTE') as authenticated_exec, has_function_privilege('service_role',$1,'EXECUTE') as service_exec",
+      [signature]
+    )).rows[0];
+    expect(grants).toEqual({ anon_exec: false, authenticated_exec: false, service_exec: true });
+  });
+});
+
 describe("report -> moderation -> public feed", () => {
   it("keeps a new report out of the public feed until a moderator approves it, and audits the action", async () => {
     const reporter = await newUser(db), mod = await newUser(db, "moderator");

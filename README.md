@@ -9,6 +9,7 @@ First implementation (MVP), submitted as a pull request for review. Nothing here
 ## What works
 
 - Account-based reporting (email + password via Supabase Auth). Anonymous reporting is switchable with `ALLOW_ANONYMOUS_REPORTS=true`.
+- Optional single-photo evidence on reports (JPEG, PNG or WebP); the app compresses images, removes location metadata, and stores them in a private 2 MB-per-image bucket pending moderation.
 - Moderation queue: approve, reject (reason required), edit public wording (original kept), merge duplicates, resolve, expire, corroborate, link an official source, record official confirmation. Every action is written to an append-only audit log.
 - Public feed with search, province / locality / category filters, current vs past, pagination, detail pages, WhatsApp share, reader flags.
 - Trust labels: Community report, Corroborated, Official source, Officially confirmed, Resolved, Stale, plus External source for linked items. Reported-at and last-confirmed-at are always separate; confirmations never change reported-at.
@@ -23,7 +24,7 @@ First implementation (MVP), submitted as a pull request for review. Nothing here
 
 ## Not included yet
 
-Photo upload (table exists, no UI or storage bucket), automatic RSS/feed import, push notifications, SMS, maps, multilingual UI, PWA icons, a moderator-management UI (promote moderators with SQL, below), formal accessibility and legal review.
+Public photo display (uploads remain private pending moderation), automatic RSS/feed import, push notifications, SMS, maps, multilingual UI, PWA icons, a moderator-management UI (promote moderators with SQL, below), formal accessibility and legal review.
 
 ## Run locally
 
@@ -37,7 +38,7 @@ Without the environment variables the site renders in a safe "not connected" mod
 
 ### Database
 
-Apply `supabase/migrations/0001_init.sql` to a **new Supabase project dedicated to PNG Alert** (SQL editor or Supabase CLI). This repository does not create or modify any Supabase project, and must never share one with the PNG Materials Marketplace.
+Apply the tracked migrations in `supabase/migrations/` to a **new Supabase project dedicated to PNG Alert** (Supabase CLI). The report-media migration creates a private Storage bucket and a service-role-only RPC; it must be applied before photo uploads are enabled. This repository does not create or modify any Supabase project, and must never share one with the PNG Materials Marketplace.
 
 Promote the first administrator after they sign up (run in the SQL editor):
 
