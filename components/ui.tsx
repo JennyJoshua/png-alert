@@ -52,6 +52,7 @@ export function IncidentCard({ i }: { i: Row }) {
       <p className="meta">{place(i)}</p>
       <p className="meta">Reported {timeAgo(i.reported_at)}{i.last_confirmed_at ? ` · last confirmed ${timeAgo(i.last_confirmed_at)}` : ""}</p>
       <p>{excerpt}</p>
+      {i.media_urls?.length > 0 && <div className="photo-grid">{i.media_urls.map((url: string, index: number) => <a key={url} href={url} target="_blank" rel="noopener noreferrer"><img src={url} alt={`Photo attached to report: ${i.title}`} loading="lazy" style={{ width: "100%", maxHeight: 260, objectFit: "cover", borderRadius: 8 }} /></a>)}</div>}
     </article>
   );
 }
