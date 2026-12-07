@@ -21,7 +21,12 @@ export default function ReportForm() {
     const file = input.files?.[0];
     setImageStatus("");
     if (!file) return;
-    if (file.size > 12 * 1024 * 1024) {\n      input.value = "";\n      setImageStatus("Choose an image smaller than 12 MB before compression.");\n      return;\n    }\n    if (!ACCEPTED_TYPES.includes(file.type)) {
+    if (file.size > 12 * 1024 * 1024) {
+      input.value = "";
+      setImageStatus("Choose an image smaller than 12 MB before compression.");
+      return;
+    }
+    if (!ACCEPTED_TYPES.includes(file.type)) {
       input.value = "";
       setImageStatus("Choose a JPEG, PNG or WebP image.");
       return;
