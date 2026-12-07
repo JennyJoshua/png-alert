@@ -87,7 +87,5 @@ export async function POST(req: NextRequest) {
     if (storagePath) await db.storage.from("report-media").remove([storagePath]);
     return redirectTo(req, "/report", { error: userMessage(result.error.message) });
   }
-  return redirectTo(req, "/report", { ok: media
-    ? "Thank you. Your report and private photo evidence are waiting for moderator review. They are not public yet."
-    : "Thank you. Your report is waiting for moderator review and is not public yet." });
+  return redirectTo(req, "/report", { ok: "Thank you. Your report has been received and is awaiting review." });
 }
