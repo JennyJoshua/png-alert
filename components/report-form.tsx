@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type ChangeEvent } from "react";
+import Link from "next/link";
 import { Select, categoryOptions, provinceOptions } from "@/components/ui";
 
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
@@ -48,7 +49,7 @@ export default function ReportForm() {
         <input name="public_photo_consent" type="checkbox" value="yes" required={hasImage} />
         I understand that any photo I attach will be publicly accessible. Anyone may view, download, copy or share it, and embedded location or camera metadata may remain in the original file.
       </label>
-      <p className="meta">Read the <a href="/legal/rules">Community Rules</a> and <a href="/legal/privacy">Privacy Notice</a> before submitting.</p>
+      <p className="meta">Read the <Link href="/legal/rules">Community Rules</Link> and <Link href="/legal/privacy">Privacy Notice</Link> before submitting.</p>
       <button className="btn primary" type="submit">Send report</button>
     </form>
   );
