@@ -5,6 +5,8 @@ vi.mock("server-only", () => ({}));
 const state = vi.hoisted(() => ({
   anonymous: false, viewer: null as null | { id: string; role: string },
   rpc: [] as { fn: string; args: any }[], signedIn: 0,
+  uploads: [] as { path: string; size: number; options: any }[], removals: [] as string[],
+  uploadError: null as null | { message: string }, rpcError: null as null | { message: string },
   signupOptions: null as any, confirmationCode: null as string | null,
   confirmationError: null as null | { message: string },
 }));
@@ -14,7 +16,13 @@ vi.mock("@/lib/auth", () => ({
   isAdmin: (v: any) => v?.role === "admin",
 }));
 vi.mock("@/lib/supabase", () => ({
-  serviceClient: () => ({ rpc: async (fn: string, args: any) => { state.rpc.push({ fn, args }); return { error: null }; } }),
+  serviceClient: () => ({
+    rpc: async (fn: string, args: any) => { state.rpc.push({ fn, args }); return { data: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", error: state.rpcError }; },
+    storage: { from: () => ({
+      upload: async (path: string, bytes: Uint8Array, options: any) => { state.uploads.push({ path, size: bytes.byteLength, options }); return { error: state.uploadError }; },
+      remove: async (paths: string[]) => { state.removals.push(...paths); return { error: null }; },
+    }) },
+  }),
   sessionClient: async () => ({ auth: {
     signOut: async () => ({}),
     signInWithPassword: async () => { state.signedIn++; return { error: null }; },
@@ -34,6 +42,17 @@ import { POST as incidentAction } from "@/app/api/incidents/[id]/[action]/route"
 const UUID = "6f1c1b0e-9c7b-4a43-8f55-0a3f6d3a2f10";
 const report = { category: "roads_transport", title: "Landslide on highway", description: "Road is blocked near the turn-off.", province: "Western Highlands", locality: "Kagamuga" };
 const source = { platform: "facebook", url: "https://facebook.com/x/posts/1", context: "Page post about road works", province: "Western Highlands", locality: "Hagen" };
+
+function postMultipart(path: string, fields: Record<string, string>, file?: { type: string; bytes: number[] }) {
+  const body = new FormData();
+  for (const [key, value] of Object.entries(fields)) body.append(key, value);
+  if (file) body.append("media", new Blob([new Uint8Array(file.bytes)], { type: file.type }), "evidence");
+  return new NextRequest(`http://app.test${path}`, {
+    method: "POST",
+    headers: { origin: "http://app.test", "x-forwarded-host": "app.test" },
+    body,
+  });
+}
 
 function post(path: string, fields: Record<string, string>, o: { origin?: string | null; type?: string; body?: string } = {}) {
   const headers: Record<string, string> = { "x-forwarded-host": "app.test", "content-type": o.type ?? "application/x-www-form-urlencoded" };
@@ -61,7 +80,7 @@ beforeEach(() => {
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "test-anon-key");
   vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "test-service-key");
   vi.stubEnv("ALLOW_ANONYMOUS_REPORTS", "false");
-  state.anonymous = false; state.viewer = null; state.rpc = []; state.signedIn = 0;
+  state.anonymous = false; state.viewer = null; state.rpc = []; state.signedIn = 0; state.uploads = []; state.removals = []; state.uploadError = null; state.rpcError = null;
   state.signupOptions = null; state.confirmationCode = null; state.confirmationError = null;
 });
 afterEach(() => vi.unstubAllEnvs());
@@ -133,6 +152,44 @@ describe("canonical origin trust", () => {
       expect(state.rpc).toHaveLength(0);
     },
   );
+});
+
+describe("report photo uploads", () => {
+  beforeEach(() => { state.viewer = { id: "11111111-1111-4111-8111-111111111111", role: "reporter" }; });
+
+  it("uploads a valid image privately and links its metadata through the atomic report RPC", async () => {
+    const req = postMultipart("/api/reports", report, { type: "image/jpeg", bytes: [255, 216, 255, 217] });
+    const res = await reports(req);
+    expect(res.status).toBe(303);
+    expect(state.uploads).toHaveLength(1);
+    expect(state.uploads[0].path).toMatch(/^11111111-1111-4111-8111-111111111111\\/[0-9a-f-]+[.]jpg$/);
+    expect(state.uploads[0].options).toMatchObject({ contentType: "image/jpeg", upsert: false });
+    expect(state.rpc[0]).toMatchObject({
+      fn: "submit_incident_with_media",
+      args: { p_mime_type: "image/jpeg", p_size_bytes: 4, p_storage_path: state.uploads[0].path },
+    });
+  });
+
+  it("rejects unsupported file types before storage or database writes", async () => {
+    const res = await reports(postMultipart("/api/reports", report, { type: "application/pdf", bytes: [37, 80, 68, 70] }));
+    expect(res.headers.get("location")).toContain("Choose+one+JPEG");
+    expect(state.uploads).toHaveLength(0);
+    expect(state.rpc).toHaveLength(0);
+  });
+
+  it("does not create a report when the private storage upload fails", async () => {
+    state.uploadError = { message: "storage unavailable" };
+    const res = await reports(postMultipart("/api/reports", report, { type: "image/jpeg", bytes: [255, 216, 255, 217] }));
+    expect(res.headers.get("location")).toContain("photo+could+not+be+uploaded");
+    expect(state.rpc).toHaveLength(0);
+  });
+
+  it("removes the uploaded object if the atomic database submission fails", async () => {
+    state.rpcError = { message: "duplicate_submission" };
+    await reports(postMultipart("/api/reports", report, { type: "image/jpeg", bytes: [255, 216, 255, 217] }));
+    expect(state.rpc[0].fn).toBe("submit_incident_with_media");
+    expect(state.removals).toEqual([state.uploads[0].path]);
+  });
 });
 
 describe("authentication and authorisation", () => {
