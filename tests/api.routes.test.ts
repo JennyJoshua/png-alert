@@ -162,7 +162,7 @@ describe("report photo uploads", () => {
     const res = await reports(req);
     expect(res.status).toBe(303);
     expect(state.uploads).toHaveLength(1);
-    expect(state.uploads[0].path).toMatch(/^11111111-1111-4111-8111-111111111111\\/[0-9a-f-]+[.]jpg$/);
+    expect(state.uploads[0].path).toMatch(/^11111111-1111-4111-8111-111111111111\/[0-9a-f-]+[.]jpg$/);
     expect(state.uploads[0].options).toMatchObject({ contentType: "image/jpeg", upsert: false });
     expect(state.rpc[0]).toMatchObject({
       fn: "submit_incident_with_media",
