@@ -26,7 +26,7 @@ export function safeNext(next: string | undefined | null, fallback = "/"): strin
   return next && next.startsWith("/") && !next.startsWith("//") && !next.includes("\\") ? next : fallback;
 }
 
-export const MAX_FORM_BYTES = 64 * 1024;
+export const MAX_FORM_BYTES = 2 * 1024 * 1024 + 64 * 1024;
 const FORM_TYPES = /^(application\/x-www-form-urlencoded|multipart\/form-data)/i;
 
 /** Reads a form body with a hard size cap and content-type check. Returns null for oversized, wrong-type or malformed bodies. */
