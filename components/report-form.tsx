@@ -50,7 +50,7 @@ export default function ReportForm() {
         blob = await canvasBlob(canvas, quality);
       }
       if (blob.size > MAX_IMAGE_BYTES) throw new Error("This image is still larger than 2 MB after compression. Choose a smaller image.");
-      const baseName = file.name.replace(/\\.[^.]+$/, "") || "report-evidence";
+      const baseName = file.name.split(".").slice(0, -1).join(".") || "report-evidence";
       const prepared = new File([blob], baseName + ".jpg", { type: "image/jpeg", lastModified: Date.now() });
       const transfer = new DataTransfer();
       transfer.items.add(prepared);
@@ -75,7 +75,7 @@ export default function ReportForm() {
       <label>When did it start? <small>(optional, PNG time)</small><input type="datetime-local" name="occurred_at" /></label>
       <label>Link to supporting source <small>(optional)</small><input type="url" name="source_url" maxLength={500} placeholder="https://" /></label>
       <label>Photo evidence <small>Optional. One JPEG, PNG or WebP image. It is compressed to 1600px and stripped of location metadata before upload; maximum 2 MB.</small>
-        <input name="media" type="file" accept="image/jpeg,image/png,image/webp" onChange={prepareImage} disabled={processing} />
+        <input name="media" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onChange={prepareImage} disabled={processing} />
       </label>
       {imageStatus && <p className="meta" role="status">{imageStatus}</p>}
       <p className="meta">Reports about crime, tribal conflict, political violence or named people are not published here. Uploaded photos remain private while the report is awaiting review.</p>
