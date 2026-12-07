@@ -160,8 +160,8 @@ describe("canonical origin trust", () => {
 describe("report photo uploads", () => {
   beforeEach(() => { state.viewer = { id: "11111111-1111-4111-8111-111111111111", role: "reporter" }; });
 
-  it("uploads a valid image privately and links its metadata through the atomic report RPC", async () => {
-    const req = postMultipart("/api/reports", report, { type: "image/jpeg", bytes: [255, 216, 255, 217] });
+  it("uploads a valid image for public display after explicit consent and links its metadata through the atomic report RPC", async () => {
+    const req = postMultipart("/api/reports", { ...report, public_photo_consent: "yes" }, { type: "image/jpeg", bytes: [255, 216, 255, 217] });
     const res = await reports(req);
     expect(res.status).toBe(303);
     expect(state.uploads).toHaveLength(1);
@@ -173,6 +173,13 @@ describe("report photo uploads", () => {
     });
   });
 
+  it("requires explicit public-photo consent before uploading an attached image", async () => {
+    const res = await reports(postMultipart("/api/reports", report, { type: "image/jpeg", bytes: [255, 216, 255, 217] }));
+    expect(res.headers.get("location")).toContain("publicly+accessible");
+    expect(state.uploads).toHaveLength(0);
+    expect(state.rpc).toHaveLength(0);
+  });
+
   it("rejects unsupported file types before storage or database writes", async () => {
     const res = await reports(postMultipart("/api/reports", report, { type: "application/pdf", bytes: [37, 80, 68, 70] }));
     expect(res.headers.get("location")).toContain("Choose+one+JPEG");
@@ -180,16 +187,16 @@ describe("report photo uploads", () => {
     expect(state.rpc).toHaveLength(0);
   });
 
-  it("does not create a report when the private storage upload fails", async () => {
+  it("does not create a report when the public photo upload fails", async () => {
     state.uploadError = { message: "storage unavailable" };
-    const res = await reports(postMultipart("/api/reports", report, { type: "image/jpeg", bytes: [255, 216, 255, 217] }));
+    const res = await reports(postMultipart("/api/reports", { ...report, public_photo_consent: "yes" }, { type: "image/jpeg", bytes: [255, 216, 255, 217] }));
     expect(res.headers.get("location")).toContain("photo+could+not+be+uploaded");
     expect(state.rpc).toHaveLength(0);
   });
 
-  it("removes the uploaded object if the atomic database submission fails", async () => {
+  it("removes the staged photo if the atomic database submission fails", async () => {
     state.rpcError = { message: "duplicate_submission" };
-    await reports(postMultipart("/api/reports", report, { type: "image/jpeg", bytes: [255, 216, 255, 217] }));
+    await reports(postMultipart("/api/reports", { ...report, public_photo_consent: "yes" }, { type: "image/jpeg", bytes: [255, 216, 255, 217] }));
     expect(state.rpc[0].fn).toBe("submit_incident_with_media");
     expect(state.removals).toEqual([state.uploads[0].path]);
   });

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Image from "next/image";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { z } from "zod";
@@ -61,6 +62,7 @@ export default async function IncidentPage({ params, searchParams }: Props) {
         </p>
       )}
       {i.source_url && <p className="meta">Source given by reporter: <a href={i.source_url} rel="nofollow noopener noreferrer" target="_blank">open link</a></p>}
+      {data.mediaUrls.length > 0 && <><h2>Photos attached to this report</h2><div className="photo-grid">{data.mediaUrls.map((url: string) => <a key={url} href={url} target="_blank" rel="noopener noreferrer"><Image src={url} alt={`Photo attached to report: ${i.title}`} width={1200} height={900} unoptimized style={{ width: "100%", height: "auto", maxHeight: 520, objectFit: "contain", borderRadius: 8 }} /></a>)}</div></>}
 
       <h2>Still the case?</h2>
       <p className="meta">{i.confirm_count} confirmed · {i.dispute_count} disputed. Counts show how many members responded; they do not prove the report is true.</p>

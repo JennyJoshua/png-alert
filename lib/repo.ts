@@ -6,6 +6,22 @@ import { anonClient, serviceClient } from "./supabase";
 
 export type Filters = z.infer<typeof feedFilterSchema>;
 
+async function attachPublicMedia(rows: Record<string, any>[]) {
+  if (rows.length === 0) return rows;
+  const db = anonClient();
+  const ids = rows.map((row) => row.id);
+  const { data, error } = await db.from("public_incident_media").select("incident_id,storage_path").in("incident_id", ids);
+  if (error) throw error;
+  const byIncident = new Map<string, string[]>();
+  for (const item of data ?? []) {
+    const { data: publicData } = db.storage.from("report-media").getPublicUrl(item.storage_path);
+    const urls = byIncident.get(item.incident_id) ?? [];
+    urls.push(publicData.publicUrl);
+    byIncident.set(item.incident_id, urls);
+  }
+  return rows.map((row) => ({ ...row, media_urls: byIncident.get(row.id) ?? [] }));
+}
+
 export async function listIncidents(f: Filters) {
   const from = (f.page - 1) * PAGE_SIZE;
   let q = anonClient().from("public_incidents").select("*", { count: "exact" }).order("reported_at", { ascending: false }).range(from, from + PAGE_SIZE - 1);
@@ -16,7 +32,7 @@ export async function listIncidents(f: Filters) {
   if (f.q) q = q.or(`title.ilike.%${f.q}%,summary.ilike.%${f.q}%`);
   const { data, count, error } = await q;
   if (error) throw error;
-  return { rows: data ?? [], total: count ?? 0 };
+  return { rows: await attachPublicMedia(data ?? []), total: count ?? 0 };
 }
 
 export async function listSourceItems(f: Filters) {
@@ -35,13 +51,16 @@ export async function getIncident(id: string) {
   const { data: incident, error } = await db.from("public_incidents").select("*").eq("id", id).maybeSingle();
   if (error) throw error;
   if (!incident) return null;
-  const [sources, history] = await Promise.all([
+  const [sources, history, media] = await Promise.all([
     db.from("public_incident_sources").select("*").eq("incident_id", id),
     db.from("public_incident_history").select("*").eq("incident_id", id).order("created_at", { ascending: true }),
+    db.from("public_incident_media").select("storage_path").eq("incident_id", id),
   ]);
   if (sources.error) throw sources.error;
   if (history.error) throw history.error;
-  return { incident, sources: sources.data ?? [], history: history.data ?? [] };
+  if (media.error) throw media.error;
+  const mediaUrls = (media.data ?? []).map((item) => db.storage.from("report-media").getPublicUrl(item.storage_path).data.publicUrl);
+  return { incident, sources: sources.data ?? [], history: history.data ?? [], mediaUrls };
 }
 
 export async function moderationData() {

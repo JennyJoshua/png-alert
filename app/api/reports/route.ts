@@ -39,6 +39,9 @@ export async function POST(req: NextRequest) {
   if (media && (media.size > MAX_MEDIA_BYTES || !MEDIA_TYPES.includes(media.type as typeof MEDIA_TYPES[number]))) {
     return redirectTo(req, "/report", { error: "Choose one JPEG, PNG or WebP image no larger than 2 MB." });
   }
+  if (media && form.get("public_photo_consent") !== "yes") {
+    return redirectTo(req, "/report", { error: "Confirm that you understand the photo will be publicly accessible before uploading it." });
+  }
 
   const db = serviceClient();
   let storagePath: string | null = null;
