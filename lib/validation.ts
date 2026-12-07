@@ -16,11 +16,11 @@ const NO_CONTACT_MSG = "Remove phone numbers and email addresses. PNG Alert neve
 
 export const reportSchema = z.object({
   category: z.enum(CATEGORY_KEYS, { errorMap: () => ({ message: "Choose a category." }) }),
-  title: text(5, 120).refine(noContact("title"), NO_CONTACT_MSG),
-  description: text(10, 2000).refine(noContact("description"), NO_CONTACT_MSG),
+  title: text(5, 120),
+  description: text(10, 2000),
   province,
   district: optText(2, 80),
-  locality: text(2, 120).refine(noContact("locality"), NO_CONTACT_MSG),
+  locality: text(2, 120),
   occurred_at: pngTime,
   source_url: urlField,
 });
