@@ -1,7 +1,7 @@
 # Architecture and security model
 
 ## Stack
-Next.js 15 (App Router, TypeScript), Supabase (Postgres + Auth), plain CSS, system fonts, no client-side JavaScript on the core flows (forms post to route handlers and redirect), for low-bandwidth phones.
+Next.js 15 (App Router, TypeScript), Supabase (Postgres + Auth), plain CSS and system fonts. Core flows remain server-rendered forms; the report photo picker uses a small client-side image preparation step before posting, to keep uploads bounded and remove location metadata.
 
 ## Data flow
 ```
