@@ -31,6 +31,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <main className="wrap">{children}</main>
         <footer className="site wrap">
           <p>Community information only. For emergencies contact the relevant authorities; the <a href="https://www.pngndc.gov.pg/home" rel="noopener noreferrer">National Disaster Centre</a> publishes official disaster information.</p>
+          <p><strong>Disclaimer:</strong> Reports are submitted by community members and may not be independently verified. They represent the submitter’s account and do not necessarily reflect the views of PNG Alert. PNG Alert does not guarantee the accuracy or completeness of reports. Users should exercise their own judgment. Nothing in this disclaimer excludes liability where it cannot legally be excluded.</p>
           <p><Link href="/legal/rules">Community rules</Link> · <Link href="/legal/privacy">Privacy</Link> · <Link href="/legal/terms">Terms</Link></p>
         </footer>
       </body>
