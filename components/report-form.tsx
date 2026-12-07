@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState, type ChangeEvent } from "react";
 import { Select, categoryOptions, provinceOptions } from "@/components/ui";
 
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
@@ -16,12 +16,12 @@ export default function ReportForm() {
   const [imageStatus, setImageStatus] = useState("");
   const [processing, setProcessing] = useState(false);
 
-  async function prepareImage(event: FormEvent<HTMLInputElement>) {
+  async function prepareImage(event: ChangeEvent<HTMLInputElement>) {
     const input = event.currentTarget;
     const file = input.files?.[0];
     setImageStatus("");
     if (!file) return;
-    if (!ACCEPTED_TYPES.includes(file.type)) {
+    if (file.size > 12 * 1024 * 1024) {\n      input.value = "";\n      setImageStatus("Choose an image smaller than 12 MB before compression.");\n      return;\n    }\n    if (!ACCEPTED_TYPES.includes(file.type)) {
       input.value = "";
       setImageStatus("Choose a JPEG, PNG or WebP image.");
       return;
