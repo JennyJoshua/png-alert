@@ -43,10 +43,14 @@ export async function as<T>(db: PGlite, role: "anon" | "authenticated" | "servic
 }
 
 export const submit = (db: PGlite, user: string | null, title = "Landslide blocks Highlands Highway", locality = "Kagamuga", flags: string[] = []) =>
-  as(db, "service_role", async () =>
-    (await db.query<{ submit_incident: string }>(
+  as(db, "service_role", async () => {
+    const id = (await db.query<{ submit_incident: string }>(
       "select submit_incident($1,'roads_transport',$2,'Road is blocked near the turn-off, vehicles are turning back.','Western Highlands','Mount Hagen',$3,null,null,$4)",
-      [user, title, locality, flags])).rows[0].submit_incident);
+      [user, title, locality, flags])).rows[0].submit_incident;
+    // Existing moderation workflow tests explicitly stage a pending record.
+    await db.query("update incidents set review_status='pending', published_at=null where id=$1", [id]);
+    return id;
+  });
 
 export const moderate = (db: PGlite, actor: string, id: string, action: string, reason: string | null = null, title: string | null = null, summary: string | null = null, extra: object = {}) =>
   as(db, "service_role", () => db.query("select moderate_incident($1,$2,$3,$4,$5,$6,$7::jsonb)", [actor, id, action, reason, title, summary, JSON.stringify(extra)]));
