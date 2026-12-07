@@ -189,14 +189,14 @@ describe("report photo uploads", () => {
 
   it("does not create a report when the public photo upload fails", async () => {
     state.uploadError = { message: "storage unavailable" };
-    const res = await reports(postMultipart("/api/reports", report, { type: "image/jpeg", bytes: [255, 216, 255, 217] }));
+    const res = await reports(postMultipart("/api/reports", { ...report, public_photo_consent: "yes" }, { type: "image/jpeg", bytes: [255, 216, 255, 217] }));
     expect(res.headers.get("location")).toContain("photo+could+not+be+uploaded");
     expect(state.rpc).toHaveLength(0);
   });
 
   it("removes the staged photo if the atomic database submission fails", async () => {
     state.rpcError = { message: "duplicate_submission" };
-    await reports(postMultipart("/api/reports", report, { type: "image/jpeg", bytes: [255, 216, 255, 217] }));
+    await reports(postMultipart("/api/reports", { ...report, public_photo_consent: "yes" }, { type: "image/jpeg", bytes: [255, 216, 255, 217] }));
     expect(state.rpc[0].fn).toBe("submit_incident_with_media");
     expect(state.removals).toEqual([state.uploads[0].path]);
   });
