@@ -10,12 +10,12 @@ const optText = (min: number, max: number) => z.preprocess(blank, text(min, max)
 const publicText = (min: number, max: number) => optText(min, max).refine((v) => !v || !containsContactInfo(v), "Remove phone numbers and email addresses. PNG Alert never publishes contact details.");
 const urlField = z.preprocess(blank, z.string().trim().max(500).refine((v) => !!parseHttpUrl(v), "Enter a full link starting with http:// or https://").optional());
 const pngTime = z.preprocess(blank, z.string().refine((v) => pngLocalToIso(v) !== null, "Enter a valid date and time.").optional());
-const province = z.enum(PROVINCES, { errorMap: () => ({ message: "Choose a province." }) });
+const province = z.enum(PROVINCES, { error: "Choose a province." });
 const noContact = (label: string) => (v: string | undefined) => !v || !containsContactInfo(v) || false;
 const NO_CONTACT_MSG = "Remove phone numbers and email addresses. PNG Alert never publishes contact details.";
 
 export const reportSchema = z.object({
-  category: z.enum(CATEGORY_KEYS, { errorMap: () => ({ message: "Choose a category." }) }),
+  category: z.enum(CATEGORY_KEYS, { error: "Choose a category." }),
   title: text(5, 120),
   description: text(10, 2000),
   province,
@@ -26,7 +26,7 @@ export const reportSchema = z.object({
 });
 
 export const sourceSchema = z.object({
-  platform: z.enum(PLATFORM_KEYS, { errorMap: () => ({ message: "Choose the source type." }) }),
+  platform: z.enum(PLATFORM_KEYS, { error: "Choose the source type." }),
   url: z.string().trim().max(500).refine((v) => !!canonicalizeUrl(v), "Enter a full link starting with http:// or https://"),
   context: text(5, 500).refine(noContact("context"), NO_CONTACT_MSG),
   province,
