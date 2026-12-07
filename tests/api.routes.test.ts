@@ -43,19 +43,22 @@ const UUID = "6f1c1b0e-9c7b-4a43-8f55-0a3f6d3a2f10";
 const report = { category: "roads_transport", title: "Landslide on highway", description: "Road is blocked near the turn-off.", province: "Western Highlands", locality: "Kagamuga" };
 const source = { platform: "facebook", url: "https://facebook.com/x/posts/1", context: "Page post about road works", province: "Western Highlands", locality: "Hagen" };
 
+let testIpCounter = 1;
+const nextTestIp = () => `192.0.2.${testIpCounter++}`;
+
 function postMultipart(path: string, fields: Record<string, string>, file?: { type: string; bytes: number[] }) {
   const body = new FormData();
   for (const [key, value] of Object.entries(fields)) body.append(key, value);
   if (file) body.append("media", new Blob([new Uint8Array(file.bytes)], { type: file.type }), "evidence");
   return new NextRequest(`http://app.test${path}`, {
     method: "POST",
-    headers: { origin: "http://app.test", "x-forwarded-host": "app.test" },
+    headers: { origin: "http://app.test", "x-forwarded-host": "app.test", "x-forwarded-for": nextTestIp() },
     body,
   });
 }
 
 function post(path: string, fields: Record<string, string>, o: { origin?: string | null; type?: string; body?: string } = {}) {
-  const headers: Record<string, string> = { "x-forwarded-host": "app.test", "content-type": o.type ?? "application/x-www-form-urlencoded" };
+  const headers: Record<string, string> = { "x-forwarded-host": "app.test", "x-forwarded-for": nextTestIp(), "content-type": o.type ?? "application/x-www-form-urlencoded" };
   const origin = o.origin === undefined ? "http://app.test" : o.origin;
   if (origin) headers.origin = origin;
   return new NextRequest(`http://app.test${path}`, { method: "POST", headers, body: o.body ?? new URLSearchParams(fields).toString() });
