@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Image from "next/image";
 import { CATEGORIES, PLATFORMS, PROVINCES } from "@/lib/constants";
 import { EXTERNAL_LABEL, trustInfo } from "@/lib/status";
 import { formatPngTime, timeAgo } from "@/lib/time";
@@ -52,7 +53,7 @@ export function IncidentCard({ i }: { i: Row }) {
       <p className="meta">{place(i)}</p>
       <p className="meta">Reported {timeAgo(i.reported_at)}{i.last_confirmed_at ? ` · last confirmed ${timeAgo(i.last_confirmed_at)}` : ""}</p>
       <p>{excerpt}</p>
-      {i.media_urls?.length > 0 && <div className="photo-grid">{i.media_urls.map((url: string) => <a key={url} href={url} target="_blank" rel="noopener noreferrer"><img src={url} alt={`Photo attached to report: ${i.title}`} loading="lazy" style={{ width: "100%", maxHeight: 260, objectFit: "cover", borderRadius: 8 }} /></a>)}</div>}
+      {i.media_urls?.length > 0 && <div className="photo-grid">{i.media_urls.map((url: string) => <a key={url} href={url} target="_blank" rel="noopener noreferrer"><Image src={url} alt={`Photo attached to report: ${i.title}`} width={960} height={640} unoptimized style={{ width: "100%", height: "auto", maxHeight: 260, objectFit: "cover", borderRadius: 8 }} /></a>)}</div>}
     </article>
   );
 }
