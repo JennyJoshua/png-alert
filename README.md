@@ -8,7 +8,8 @@ First implementation (MVP), submitted as a pull request for review. Nothing here
 
 ## What works
 
-- Account-based reporting (email + password via Supabase Auth). Anonymous reporting is switchable with `ALLOW_ANONYMOUS_REPORTS=true`.\n- Optional single-photo evidence on reports (JPEG, PNG or WebP); the app compresses images, removes location metadata, and stores them in a private 2 MB-per-image bucket pending moderation.
+- Account-based reporting (email + password via Supabase Auth). Anonymous reporting is switchable with `ALLOW_ANONYMOUS_REPORTS=true`.
+- Optional single-photo evidence on reports (JPEG, PNG or WebP); the app compresses images, removes location metadata, and stores them in a private 2 MB-per-image bucket pending moderation.
 - Moderation queue: approve, reject (reason required), edit public wording (original kept), merge duplicates, resolve, expire, corroborate, link an official source, record official confirmation. Every action is written to an append-only audit log.
 - Public feed with search, province / locality / category filters, current vs past, pagination, detail pages, WhatsApp share, reader flags.
 - Trust labels: Community report, Corroborated, Official source, Officially confirmed, Resolved, Stale, plus External source for linked items. Reported-at and last-confirmed-at are always separate; confirmations never change reported-at.
