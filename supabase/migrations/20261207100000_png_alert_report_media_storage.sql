@@ -40,7 +40,7 @@ as $$
 declare new_id uuid;
 begin
   if p_user is null then raise exception 'login_required'; end if;
-  if p_storage_path is null or p_storage_path !~ ('^' || p_user::text || '/[0-9a-f-]+\\.(jpg|png|webp)$') then
+  if p_storage_path is null or p_storage_path !~ ('^' || p_user::text || '/[0-9a-f-]+[.](jpg|png|webp)$') then
     raise exception 'invalid_media_path';
   end if;
   if p_mime_type not in ('image/jpeg', 'image/png', 'image/webp')
