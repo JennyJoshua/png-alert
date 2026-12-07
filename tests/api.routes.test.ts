@@ -97,7 +97,7 @@ describe.each(CASES)("$name: request hardening applies to every mutating route",
 
   it("answers 400, not a server error, for wrong content type, oversized or malformed bodies", async () => {
     expect((await c.call(post(c.path, c.fields, { type: "application/json", body: "{}" }))).status).toBe(400);
-    expect((await c.call(post(c.path, c.fields, { body: "x=" + "a".repeat(70_000) }))).status).toBe(400);
+    expect((await c.call(post(c.path, c.fields, { body: "x=" + "a".repeat(c.name === "reports" ? 2_200_000 : 70_000) }))).status).toBe(400);
     expect((await c.call(post(c.path, c.fields, { type: "multipart/form-data; boundary=zzz", body: "not multipart" }))).status).toBe(400);
     expect(state.rpc).toHaveLength(0);
   });
