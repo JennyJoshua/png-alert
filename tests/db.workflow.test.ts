@@ -211,10 +211,12 @@ describe("confirmation, staleness and trust labels", () => {
     const reporter = await newUser(db), mod = await newUser(db, "moderator");
     const id = (await as(db, "service_role", () => db.query<any>(
       "select submit_incident($1,'official_notices','Market closed for repairs','The central market will be closed while the roof is repaired.','Western Highlands',null,'Mount Hagen',null,null,'{}')", [reporter]))).rows[0].submit_incident;
+    await db.query("update incidents set review_status='pending', published_at=null where id=$1", [id]);
     await moderate(db, mod, id, "approve");
     expect((await publicRows())[0].is_current).toBe(false);
     const id2 = (await as(db, "service_role", () => db.query<any>(
       "select submit_incident($1,'official_notices','Clinic hours changed','Clinic opens late this week while staff attend training.','Western Highlands',null,'Mount Hagen',null,null,'{}')", [reporter]))).rows[0].submit_incident;
+    await db.query("update incidents set review_status='pending', published_at=null where id=$1", [id2]);
     await moderate(db, mod, id2, "approve", null, null, null, { valid_until: new Date(Date.now() + 86400000).toISOString() });
     expect((await publicRows("select * from public_incidents where title like 'Clinic%'"))[0].is_current).toBe(true);
   });
