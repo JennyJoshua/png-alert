@@ -269,8 +269,8 @@ describe("authentication and authorisation", () => {
 
   it("invalid input is rejected with a readable message and no database call", async () => {
     state.viewer = { id: "11111111-1111-4111-8111-111111111111", role: "reporter" };
-    const res = await reports(post("/api/reports", { ...report, description: "Call me on 71234567 please" }));
-    expect(new URL(res.headers.get("location") ?? "").searchParams.get("error")).toContain("never publishes contact details");
+    const res = await reports(post("/api/reports", { ...report, description: "Short" }));
+    expect(new URL(res.headers.get("location") ?? "").searchParams.get("error")).toContain("at least 10 characters");
     expect(state.rpc).toHaveLength(0);
   });
 

@@ -83,9 +83,8 @@ describe("validation", () => {
     const r = reportSchema.parse({ ...validReport, district: "", source_url: "", occurred_at: "" });
     expect(r.district).toBeUndefined();
   });
-  it("rejects contact details, bad provinces and bad links with readable messages", () => {
-    const bad = reportSchema.safeParse({ ...validReport, description: "Call me on 71234567 about it" });
-    expect(!bad.success && firstError(bad.error)).toMatch(/never publishes contact details/);
+  it("allows freeform report text while validating provinces and links", () => {
+    expect(reportSchema.safeParse({ ...validReport, description: "Call me on 71234567 about it" }).success).toBe(true);
     expect(reportSchema.safeParse({ ...validReport, province: "Atlantis" }).success).toBe(false);
     expect(reportSchema.safeParse({ ...validReport, source_url: "ftp://x" }).success).toBe(false);
   });

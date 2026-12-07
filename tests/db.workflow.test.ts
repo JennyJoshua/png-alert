@@ -20,7 +20,7 @@ describe("private report media storage", () => {
     });
   });
 
-  it("creates a pending incident and its media metadata in one database transaction", async () => {
+  it("creates a published incident and its media metadata in one database transaction", async () => {
     const reporter = await newUser(db);
     const path = `${reporter}/11111111-1111-4111-8111-111111111111.jpg`;
     const id = (await as(db, "service_role", () => db.query<any>(
@@ -29,7 +29,8 @@ describe("private report media storage", () => {
     ))).rows[0].submit_incident_with_media;
     const media = (await db.query<any>("select incident_id, storage_path, mime_type, size_bytes from media where incident_id=$1", [id])).rows[0];
     expect(media).toEqual({ incident_id: id, storage_path: path, mime_type: "image/jpeg", size_bytes: 4096 });
-    expect(await as(db, "anon", async () => (await db.query("select * from public_incidents")).rows)).toHaveLength(0);
+    expect(await publicRows()).toHaveLength(1);
+    expect((await publicRows())[0]).toMatchObject({ title: "Landslide on highway", trust_label: "community_report" });
   });
 
   it("rejects invalid media paths, types and sizes without creating an incident", async () => {
@@ -51,6 +52,21 @@ describe("private report media storage", () => {
       [signature]
     )).rows[0];
     expect(grants).toEqual({ anon_exec: false, authenticated_exec: false, service_exec: true });
+  });
+});
+
+describe("automatic community report publishing", () => {
+  it("publishes a submitted report immediately without moderator approval", async () => {
+    const reporter = await newUser(db);
+    const id = (await as(db, "service_role", () => db.query<any>(
+      "select submit_incident($1,'roads_transport','Road closed after tribal fight','The road is blocked near the settlement and traffic cannot pass.','Western Highlands',null,'Kagamuga',null,null,'{conflict}')",
+      [reporter]
+    ))).rows[0].submit_incident;
+    const row = (await publicRows("select * from public_incidents where id = '" + id + "'"))[0];
+    expect(row).toMatchObject({ title: "Road closed after tribal fight", trust_label: "community_report" });
+    const stored = (await db.query<any>("select review_status, published_at from incidents where id=$1", [id])).rows[0];
+    expect(stored.review_status).toBe("published");
+    expect(stored.published_at).not.toBeNull();
   });
 });
 
@@ -195,10 +211,12 @@ describe("confirmation, staleness and trust labels", () => {
     const reporter = await newUser(db), mod = await newUser(db, "moderator");
     const id = (await as(db, "service_role", () => db.query<any>(
       "select submit_incident($1,'official_notices','Market closed for repairs','The central market will be closed while the roof is repaired.','Western Highlands',null,'Mount Hagen',null,null,'{}')", [reporter]))).rows[0].submit_incident;
+    await db.query("update incidents set review_status='pending', published_at=null where id=$1", [id]);
     await moderate(db, mod, id, "approve");
     expect((await publicRows())[0].is_current).toBe(false);
     const id2 = (await as(db, "service_role", () => db.query<any>(
       "select submit_incident($1,'official_notices','Clinic hours changed','Clinic opens late this week while staff attend training.','Western Highlands',null,'Mount Hagen',null,null,'{}')", [reporter]))).rows[0].submit_incident;
+    await db.query("update incidents set review_status='pending', published_at=null where id=$1", [id2]);
     await moderate(db, mod, id2, "approve", null, null, null, { valid_until: new Date(Date.now() + 86400000).toISOString() });
     expect((await publicRows("select * from public_incidents where title like 'Clinic%'"))[0].is_current).toBe(true);
   });
