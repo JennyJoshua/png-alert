@@ -5,7 +5,7 @@ import { serviceClient } from "@/lib/supabase";
 import { firstError, formToObject, reportSchema } from "@/lib/validation";
 import { riskFlags } from "@/lib/safety";
 import { pngLocalToIso } from "@/lib/time";
-import { badForm, guard, readForm, redirectTo } from "@/lib/http";
+import { badForm, guard, readForm, MAX_REPORT_FORM_BYTES, redirectTo } from "@/lib/http";
 import { RateLimiter } from "@/lib/rate-limit";
 import { userMessage } from "@/lib/errors";
 
@@ -27,7 +27,7 @@ export async function POST(req: NextRequest) {
   const viewer = await currentViewer();
   if (!viewer && !serverEnv().allowAnonymousReports) return redirectTo(req, "/login", { error: "Log in to submit a report.", next: "/report" });
 
-  const form = await readForm(req);
+  const form = await readForm(req, MAX_REPORT_FORM_BYTES);
   if (!form) return badForm();
   const parsed = reportSchema.safeParse(formToObject(form));
   if (!parsed.success) return redirectTo(req, "/report", { error: firstError(parsed.error) });
