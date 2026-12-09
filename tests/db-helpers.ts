@@ -53,5 +53,17 @@ export const submit = (db: PGlite, user: string | null, title = "Landslide block
     return id;
   });
 
-export const moderate = (db: PGlite, actor: string, id: string, action: string, reason: string | null = null, title: string | null = null, summary: string | null = null, extra: object = {}) =>
-  as(db, "service_role", () => db.query("select moderate_incident($1,$2,$3,$4,$5,$6,$7::jsonb)", [actor, id, action, reason, title, summary, JSON.stringify(extra)]));
+export const moderate = async (db: PGlite, actor: string, id: string, action: string, reason: string | null = null, title: string | null = null, summary: string | null = null, extra: object = {}) => {
+  let publicTitle = title, publicSummary = summary;
+  if (action === "approve" && (!publicTitle || !publicSummary)) {
+    const original = (await db.query<{ title: string; description: string }>(
+      "select title, description from incidents where id = $1", [id]
+    )).rows[0];
+    publicTitle ??= original.title;
+    publicSummary ??= original.description;
+  }
+  return as(db, "service_role", () => db.query(
+    "select moderate_incident($1,$2,$3,$4,$5,$6,$7::jsonb)",
+    [actor, id, action, reason, publicTitle, publicSummary, JSON.stringify(extra)]
+  ));
+};
