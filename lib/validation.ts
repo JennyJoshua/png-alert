@@ -16,8 +16,8 @@ const NO_CONTACT_MSG = "Remove phone numbers and email addresses. PNG Alert neve
 
 export const reportSchema = z.object({
   category: z.enum(CATEGORY_KEYS, { error: "Choose a category." }),
-  title: text(5, 120),
-  description: text(10, 2000),
+  title: text(5, 120).refine(noContact("title"), NO_CONTACT_MSG),
+  description: text(10, 2000).refine(noContact("description"), NO_CONTACT_MSG),
   province,
   district: optText(2, 80),
   locality: text(2, 120),
@@ -65,6 +65,10 @@ export const moderationSchema = z.object({
 }).superRefine((v, ctx) => {
   const allowed: readonly string[] = v.target === "incident" ? INCIDENT_ACTIONS : v.target === "flag" ? ["resolve_flag"] : SOURCE_ACTIONS;
   if (!allowed.includes(v.action)) ctx.addIssue({ code: "custom", path: ["action"], message: "Unknown action." });
+  if (v.target === "incident" && v.action === "approve") {
+    if (!v.title) ctx.addIssue({ code: "custom", path: ["title"], message: "Write a public-safe title before approving." });
+    if (!v.summary) ctx.addIssue({ code: "custom", path: ["summary"], message: "Write a public-safe summary before approving." });
+  }
 });
 
 export const registrySchema = z.object({
