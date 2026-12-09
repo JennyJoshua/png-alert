@@ -33,6 +33,26 @@ describe("anonymous (public) client", () => {
     expect(src).not.toContain("submitter_context");
   });
 
+  it("keeps every public projection readable but limited to published records", async () => {
+    const visible = await as(db, "anon", async () => {
+      const incidents = (await db.query<any>("select id from public_incidents")).rows;
+      const sources = (await db.query<any>("select id from public_source_items")).rows;
+      const links = (await db.query<any>("select incident_id, id from public_incident_sources")).rows;
+      const history = (await db.query<any>("select incident_id, action from public_incident_history")).rows;
+      return { incidents, sources, links, history };
+    });
+
+    expect(visible.incidents.map((row) => row.id)).toEqual([publishedId]);
+    expect(visible.sources).toHaveLength(0);
+    expect(visible.links).toHaveLength(0);
+    expect(visible.history.length).toBeGreaterThan(0);
+    expect(visible.history.every((row) => row.incident_id === publishedId)).toBe(true);
+    expect(visible.history.every((row) => [
+      "approve", "edit", "resolve", "expire", "corroborate",
+      "mark_official_source", "confirm_official",
+    ].includes(row.action))).toBe(true);
+  });
+
   it("returns moderator-approved public wording without granting access to original submissions", async () => {
     await db.query(
       "update incidents set public_title = $2, public_summary = $3 where id = $1",
