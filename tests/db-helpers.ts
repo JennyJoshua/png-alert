@@ -25,6 +25,7 @@ export async function freshDb() {
   await db.exec(readFileSync(join(process.cwd(), "supabase/migrations/20261106064100_png_alert_core_security_hardening.sql"), "utf8"));
   await db.exec(readFileSync(join(process.cwd(), "supabase/migrations/20261207100000_png_alert_report_media_storage.sql"), "utf8"));
   await db.exec(readFileSync(join(process.cwd(), "supabase/migrations/20261207110000_auto_publish_community_reports.sql"), "utf8"));
+  await db.exec(readFileSync(join(process.cwd(), "supabase/migrations/20261207130000_harden_public_views_security_invoker.sql"), "utf8"));
   return db;
 }
 
