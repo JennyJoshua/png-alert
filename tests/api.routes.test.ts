@@ -69,7 +69,7 @@ type Case = { name: string; path: string; fields: Record<string, string>; role: 
 const CASES: Case[] = [
   { name: "reports", path: "/api/reports", fields: report, role: "reporter", call: reports },
   { name: "sources", path: "/api/sources", fields: source, role: "reporter", call: sources },
-  { name: "moderation", path: "/api/moderation", fields: { target: "incident", id: UUID, action: "approve" }, role: "moderator", call: moderation },
+  { name: "moderation", path: "/api/moderation", fields: { target: "incident", id: UUID, action: "approve", title: "Road closed near Kagamuga", summary: "The road is blocked near the turn-off." }, role: "moderator", call: moderation },
   { name: "admin/sources", path: "/api/admin/sources", fields: { name: "Example Agency", domain: "example.gov.pg", source_type: "official_notice" }, role: "admin", call: adminSources },
   { name: "auth/login", path: "/api/auth/login", fields: { email: "a@example.test", password: "correct-horse-battery" }, role: "reporter", call: (r) => auth(r, ctx({ action: "login" })) },
   { name: "incidents/vote", path: `/api/incidents/${UUID}/vote`, fields: { kind: "confirm" }, role: "reporter", call: (r) => incidentAction(r, ctx({ id: UUID, action: "vote" })) },
@@ -247,7 +247,7 @@ describe("authentication and authorisation", () => {
   });
 
   it("moderation: anonymous is sent to login, a reporter gets 403, a moderator is passed through as the actor", async () => {
-    const body = { target: "incident", id: UUID, action: "approve" };
+    const body = { target: "incident", id: UUID, action: "approve", title: "Road closed near Kagamuga", summary: "The road is blocked near the turn-off." };
     expect((await moderation(post("/api/moderation", body))).headers.get("location")).toContain("/login");
     state.viewer = { id: "22222222-2222-4222-8222-222222222222", role: "reporter" };
     expect((await moderation(post("/api/moderation", body))).status).toBe(403);
