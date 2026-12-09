@@ -56,6 +56,36 @@ describe("private report media storage", () => {
 });
 
 describe("automatic community report publishing", () => {
+  it("rejects contact details and never falls back to raw submission text in public views", async () => {
+    const reporter = await newUser(db);
+    await expect(as(db, "service_role", () => db.query(
+      "select submit_incident($1,'roads_transport','Call 71234567 for help','Road is blocked near the turn-off.','Western Highlands',null,'Kagamuga',null,null,'{}')",
+      [reporter]
+    ))).rejects.toThrow(/contact_info_not_allowed/);
+
+    const id = (await as(db, "service_role", () => db.query<any>(
+      "select submit_incident($1,'roads_transport','Landslide blocks highway','Road is blocked near the turn-off, vehicles are turning back.','Western Highlands',null,'Kagamuga',null,null,'{}')",
+      [reporter]
+    ))).rows[0].submit_incident;
+    await db.query("update incidents set public_title = null, public_summary = null where id = $1", [id]);
+    const row = (await publicRows("select title, summary from public_incidents where id = '" + id + "'"))[0];
+    expect(row).toEqual({
+      title: "Community report",
+      summary: "Public details are unavailable.",
+    });
+  });
+
+  it("requires moderator-written public wording before approving a pending incident", async () => {
+    const reporter = await newUser(db), mod = await newUser(db, "moderator");
+    const id = await submit(db, reporter);
+    await expect(as(db, "service_role", () => db.query(
+      "select moderate_incident($1,$2,'approve',null,null,null,'{}'::jsonb)", [mod, id]
+    ))).rejects.toThrow(/public_wording_required/);
+    await moderate(db, mod, id, "approve", null, "Landslide blocks Highlands Highway", "Road is blocked near the turn-off.");
+    expect(await publicRows()).toHaveLength(1);
+  });
+
+
   it("publishes a submitted report immediately without moderator approval", async () => {
     const reporter = await newUser(db);
     const id = (await as(db, "service_role", () => db.query<any>(
@@ -63,7 +93,11 @@ describe("automatic community report publishing", () => {
       [reporter]
     ))).rows[0].submit_incident;
     const row = (await publicRows("select * from public_incidents where id = '" + id + "'"))[0];
-    expect(row).toMatchObject({ title: "Road closed after tribal fight", trust_label: "community_report" });
+    expect(row).toMatchObject({
+      title: "Road closed after tribal fight",
+      summary: "The road is blocked near the settlement and traffic cannot pass.",
+      trust_label: "community_report",
+    });
     const stored = (await db.query<any>("select review_status, published_at from incidents where id=$1", [id])).rows[0];
     expect(stored.review_status).toBe("published");
     expect(stored.published_at).not.toBeNull();
