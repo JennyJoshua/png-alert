@@ -4,14 +4,14 @@
 
 update public.incidents
 set public_title = case
-      when public.public_title is null or public.contains_contact_info(public.public_title)
+      when public_title is null or public.contains_contact_info(public_title)
         then 'Community report'
-      else public.public_title
+      else public_title
     end,
     public_summary = case
-      when public.public_summary is null or public.contains_contact_info(public.public_summary)
+      when public_summary is null or public.contains_contact_info(public_summary)
         then 'Public details are unavailable.'
-      else public.public_summary
+      else public_summary
     end
 where review_status = 'published'
   and (
