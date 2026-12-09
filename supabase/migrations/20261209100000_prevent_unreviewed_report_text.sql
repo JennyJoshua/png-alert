@@ -1,16 +1,16 @@
 -- Prevent raw report submissions from being used as public display text.
--- Auto-published community reports must carry explicit public fields; historical
+-- Auto-published community reports carry explicit public fields. Historical
 -- rows with missing/unsafe public copy receive generic, non-identifying wording.
 
 update public.incidents
 set public_title = case
       when public_title is null or public.contains_contact_info(public_title)
-        then case when not public.contains_contact_info(title) then title else 'Community report' end
+        then 'Community report'
       else public_title
     end,
     public_summary = case
       when public_summary is null or public.contains_contact_info(public_summary)
-        then case when not public.contains_contact_info(description) then description else 'Public details are unavailable.' end
+        then 'Public details are unavailable.'
       else public_summary
     end
 where review_status = 'published'
@@ -46,8 +46,8 @@ on public.incidents
 for each row execute function public.require_safe_public_incident_text();
 revoke all on function public.require_safe_public_incident_text() from public, anon, authenticated;
 
--- Keep immediate community publication, but publish only the explicit public
--- projection fields. Contact details are rejected before a row is inserted.
+-- Keep immediate community publication. Only the explicit public projection
+-- fields are exposed, and contact details are rejected before insertion.
 create or replace function public.submit_incident(
   p_user uuid,
   p_category public.incident_category,
@@ -69,18 +69,18 @@ begin
   if public.contains_contact_info(p_title) or public.contains_contact_info(p_description) then
     raise exception 'contact_info_not_allowed';
   end if;
-  if p_user is not null and (select count(*) from public.incidents where submitted_by = p_user and reported_at > now() - interval '1 hour') >= 10 then
+  if p_user is not null and (select count(*) from public.incidents where submitted_by = p_user and reported_at > pg_catalog.now() - interval '1 hour') >= 10 then
     raise exception 'rate_limited';
   end if;
-  k := md5(p_category::text || '|' || public.normalize_text(p_province) || '|' || public.normalize_text(p_locality) || '|' || public.normalize_text(p_title));
+  k := pg_catalog.md5(p_category::text || '|' || public.normalize_text(p_province) || '|' || public.normalize_text(p_locality) || '|' || public.normalize_text(p_title));
   if p_user is not null and exists (
     select 1 from public.incidents
-    where submitted_by = p_user and dedupe_key = k and reported_at > now() - interval '24 hours'
+    where submitted_by = p_user and dedupe_key = k and reported_at > pg_catalog.now() - interval '24 hours'
   ) then
     raise exception 'duplicate_submission';
   end if;
   select id into dup from public.incidents
-    where dedupe_key = k and review_status in ('pending', 'published') and reported_at > now() - interval '24 hours'
+    where dedupe_key = k and review_status in ('pending', 'published') and reported_at > pg_catalog.now() - interval '24 hours'
     order by reported_at limit 1;
   insert into public.incidents (
     category, title, description, province, district, locality, occurred_at, source_url,
@@ -90,12 +90,21 @@ begin
   values (
     p_category, p_title, p_description, p_province, p_district, p_locality, p_occurred_at, p_source_url,
     p_user, coalesce(p_risk_flags, '{}'), k, dup,
-    'published', now(), p_title, p_description
+    'published', pg_catalog.now(), p_title, p_description
   )
   returning id into new_id;
   return new_id;
 end
 $$;
+
+-- This RPC is called only by the trusted server-side service client. In
+-- particular, browser roles cannot choose another reporter's p_user UUID.
+revoke all on function public.submit_incident(
+  uuid, public.incident_category, text, text, text, text, text, timestamptz, text, text[]
+) from public, anon, authenticated;
+grant execute on function public.submit_incident(
+  uuid, public.incident_category, text, text, text, text, text, timestamptz, text, text[]
+) to service_role;
 
 -- Never fall back to raw reporter-entered fields, including for legacy rows.
 create or replace function public.public_incidents_projection()
