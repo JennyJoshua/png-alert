@@ -87,6 +87,21 @@ describe("anonymous (public) client", () => {
 });
 
 describe("authenticated (logged-in) client", () => {
+  it("preserves published public-feed access without widening authenticated base-table access", async () => {
+    const visible = await as(db, "authenticated", async () => ({
+      incidents: (await db.query<any>("select id from public_incidents")).rows,
+      sources: (await db.query<any>("select id from public_source_items")).rows,
+      links: (await db.query<any>("select incident_id, id from public_incident_sources")).rows,
+      history: (await db.query<any>("select incident_id, action from public_incident_history")).rows,
+    }), reporter);
+
+    expect(visible.incidents.map((row) => row.id)).toEqual([publishedId]);
+    expect(visible.sources).toHaveLength(0);
+    expect(visible.links).toHaveLength(0);
+    expect(visible.history.length).toBeGreaterThan(0);
+    expect(visible.history.every((row) => row.incident_id === publishedId)).toBe(true);
+  });
+
   it("sees only its own rows in base tables", async () => {
     const own = await as(db, "authenticated", async () => (await db.query<any>("select id from incidents")).rows, reporter);
     expect(own.map((r) => r.id)).toEqual([pendingId]);
