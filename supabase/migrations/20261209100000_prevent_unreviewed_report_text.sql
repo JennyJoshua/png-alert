@@ -63,7 +63,7 @@ create or replace function public.submit_incident(
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 declare k text; dup uuid; new_id uuid;
 begin
   if public.contains_contact_info(p_title) or public.contains_contact_info(p_description) then
