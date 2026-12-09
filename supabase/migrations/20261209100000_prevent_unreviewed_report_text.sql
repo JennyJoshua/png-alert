@@ -5,12 +5,12 @@
 update public.incidents
 set public_title = case
       when public_title is null or public.contains_contact_info(public_title)
-        then 'Community report'
+        then case when not public.contains_contact_info(title) then title else 'Community report' end
       else public_title
     end,
     public_summary = case
       when public_summary is null or public.contains_contact_info(public_summary)
-        then 'Public details are unavailable.'
+        then case when not public.contains_contact_info(description) then description else 'Public details are unavailable.' end
       else public_summary
     end
 where review_status = 'published'
@@ -44,6 +44,7 @@ create trigger incidents_require_safe_public_text
 before insert or update of review_status, public_title, public_summary
 on public.incidents
 for each row execute function public.require_safe_public_incident_text();
+revoke all on function public.require_safe_public_incident_text() from public, anon, authenticated;
 
 -- Keep immediate community publication, but publish only the explicit public
 -- projection fields. Contact details are rejected before a row is inserted.
@@ -61,8 +62,8 @@ create or replace function public.submit_incident(
 ) returns uuid
 language plpgsql
 security definer
-set search_path = public
-as $$
+set search_path = ''
+as $
 declare k text; dup uuid; new_id uuid;
 begin
   if public.contains_contact_info(p_title) or public.contains_contact_info(p_description) then
