@@ -33,6 +33,23 @@ describe("anonymous (public) client", () => {
     expect(src).not.toContain("submitter_context");
   });
 
+  it("returns moderator-approved public wording without granting access to original submissions", async () => {
+    await db.query(
+      "update incidents set public_title = $2, public_summary = $3 where id = $1",
+      [publishedId, "Public-safe incident title", "Public-safe summary without reporter details"]
+    );
+    const rows = await as(db, "anon", async () =>
+      (await db.query<any>("select title, summary from public_incidents where id = $1", [publishedId])).rows
+    );
+    expect(rows).toEqual([{
+      title: "Public-safe incident title",
+      summary: "Public-safe summary without reporter details",
+    }]);
+    await expect(as(db, "anon", () =>
+      db.query("select title, description from incidents where id = $1", [publishedId])
+    )).rejects.toThrow(denied);
+  });
+
   it("cannot write or modify privileged data", async () => {
     await expect(as(db, "anon", () => db.query("insert into incidents (category,title,description,province,locality,dedupe_key) values ('utilities','Fake outage','Fake description here','X Province','Y','k')"))).rejects.toThrow(denied);
     await expect(as(db, "anon", () => db.query("update incidents set review_status='published'"))).rejects.toThrow(denied);
