@@ -56,7 +56,7 @@ describe("private report media storage", () => {
 });
 
 describe("automatic community report publishing", () => {
-  it("rejects contact details and never falls back to raw submission text in public views", async () => {
+  it("rejects contact details and only exposes explicit public text", async () => {
     const reporter = await newUser(db);
     await expect(as(db, "service_role", () => db.query(
       "select submit_incident($1,'roads_transport','Call 71234567 for help','Road is blocked near the turn-off.','Western Highlands',null,'Kagamuga',null,null,'{}')",
@@ -67,12 +67,16 @@ describe("automatic community report publishing", () => {
       "select submit_incident($1,'roads_transport','Landslide blocks highway','Road is blocked near the turn-off, vehicles are turning back.','Western Highlands',null,'Kagamuga',null,null,'{}')",
       [reporter]
     ))).rows[0].submit_incident;
-    await db.query("update incidents set public_title = null, public_summary = null where id = $1", [id]);
     const row = (await publicRows("select title, summary from public_incidents where id = '" + id + "'"))[0];
     expect(row).toEqual({
-      title: "Community report",
-      summary: "Public details are unavailable.",
+      title: "Landslide blocks highway",
+      summary: "Road is blocked near the turn-off, vehicles are turning back.",
     });
+
+    const pending = await submit(db, reporter, "A second road closure report", "Elsewhere");
+    await db.query("update incidents set public_title = null, public_summary = null where id = $1", [pending]);
+    await expect(db.query("update incidents set review_status = 'published', published_at = now() where id = $1", [pending]))
+      .rejects.toThrow(/public_wording_required/);
   });
 
   it("requires moderator-written public wording before approving a pending incident", async () => {
