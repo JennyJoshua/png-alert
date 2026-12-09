@@ -1,4 +1,6 @@
 import { describe, it, expect, beforeEach } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { PGlite } from "@electric-sql/pglite";
 import { freshDb, newUser, as, submit, moderate } from "./db-helpers";
 
@@ -47,6 +49,15 @@ describe("private report media storage", () => {
 
   it("allows the media submission RPC only to service_role", async () => {
     const signature = "public.submit_incident_with_media(uuid,incident_category,text,text,text,text,text,timestamp with time zone,text,text[],text,text,integer)";
+    const grants = (await db.query<any>(
+      "select has_function_privilege('anon',$1,'EXECUTE') as anon_exec, has_function_privilege('authenticated',$1,'EXECUTE') as authenticated_exec, has_function_privilege('service_role',$1,'EXECUTE') as service_exec",
+      [signature]
+    )).rows[0];
+    expect(grants).toEqual({ anon_exec: false, authenticated_exec: false, service_exec: true });
+  });
+
+  it("allows the incident submission RPC only to service_role", async () => {
+    const signature = "public.submit_incident(uuid,public.incident_category,text,text,text,text,text,timestamp with time zone,text,text[])";
     const grants = (await db.query<any>(
       "select has_function_privilege('anon',$1,'EXECUTE') as anon_exec, has_function_privilege('authenticated',$1,'EXECUTE') as authenticated_exec, has_function_privilege('service_role',$1,'EXECUTE') as service_exec",
       [signature]
@@ -166,6 +177,20 @@ describe("report -> moderation -> public feed", () => {
 });
 
 describe("moderator-authored public text privacy", () => {
+  it("backfills legacy published reports with generic wording, never raw reporter text", async () => {
+    db = await freshDb(false);
+    const reporter = await newUser(db);
+    const id = await submit(db, reporter, "Reporter-only private headline", "Kagamuga");
+    await db.query(
+      "update incidents set title = $2, description = $3, public_title = null, public_summary = null, review_status = 'published', published_at = now() where id = $1",
+      [id, "Reporter-only private headline", "Reporter-only private details that were never approved."]
+    );
+    await db.exec(readFileSync(join(process.cwd(), "supabase/migrations/20261209100000_prevent_unreviewed_report_text.sql"), "utf8"));
+    const row = (await publicRows("select title, summary from public_incidents where id = '" + id + "'"))[0];
+    expect(row).toEqual({ title: "Community report", summary: "Public details are unavailable." });
+    expect(JSON.stringify(row)).not.toContain("Reporter-only");
+  });
+
   it("database constraints reject contact details in public incident and source text", async () => {
     const reporter = await newUser(db);
     const incident = await submit(db, reporter);
