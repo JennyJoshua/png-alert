@@ -15,7 +15,7 @@
     "check:secrets:built": "node scripts/check-secrets.mjs --require-build"
   },
   "engines": {
-    "node": ">=20"
+    "node": "22.x"
   },
   "dependencies": {
     "@supabase/ssr": "^0.5.2",
