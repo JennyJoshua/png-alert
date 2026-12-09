@@ -74,7 +74,7 @@ as $$
             i.valid_until is null
             and cs.freshness_hours is not null
             and pg_catalog.now() > (
-              pg_catalog.greatest(i.reported_at, coalesce(i.last_confirmed_at, i.reported_at))
+              greatest(i.reported_at, coalesce(i.last_confirmed_at, i.reported_at))
               + pg_catalog.make_interval(hours => cs.freshness_hours)
             )
           )
@@ -233,3 +233,8 @@ revoke all on public.public_incidents, public.public_source_items,
 grant select on public.public_incidents, public.public_source_items,
   public.public_incident_sources, public.public_incident_history
   to anon, authenticated;
+
+-- Clear the two pre-existing mutable search_path warnings. Built-in functions
+-- remain available from pg_catalog, which PostgreSQL searches implicitly.
+alter function public.normalize_text(text) set search_path = '';
+alter function public.moderation_actions_append_only() set search_path = '';
