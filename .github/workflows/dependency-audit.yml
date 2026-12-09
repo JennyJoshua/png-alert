@@ -91,3 +91,39 @@ jobs:
             dependency-audit-summary.md
           if-no-files-found: warn
           retention-days: 30
+      - name: Enforce dependency security threshold
+        if: always()
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          let failed = false;
+          for (const [label, file] of [
+            ['All dependencies', 'npm-audit-all.json'],
+            ['Production dependencies', 'npm-audit-production.json'],
+          ]) {
+            let data;
+            try {
+              data = JSON.parse(fs.readFileSync(file, 'utf8'));
+            } catch (error) {
+              console.error(label + ': audit report missing or invalid: ' + error.message);
+              failed = true;
+              continue;
+            }
+            const counts = data.metadata?.vulnerabilities;
+            if (!counts) {
+              console.error(label + ': audit report has no vulnerability summary.');
+              failed = true;
+              continue;
+            }
+            const high = Number(counts.high || 0);
+            const critical = Number(counts.critical || 0);
+            console.log(label + ': ' + critical + ' critical, ' + high + ' high.');
+            if (critical > 0 || high > 0) failed = true;
+          }
+          if (failed) {
+            console.error('Security gate failed: resolve all high and critical dependency vulnerabilities. Moderate/low findings remain visible in the uploaded evidence.');
+            process.exitCode = 1;
+          } else {
+            console.log('Security gate passed: no high or critical vulnerabilities in either audit.');
+          }
+          NODE
