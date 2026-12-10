@@ -205,10 +205,10 @@ revoke all on function public.public_source_items_projection() from public, anon
 revoke all on function public.public_incident_sources_projection() from public, anon, authenticated;
 revoke all on function public.public_incident_history_projection() from public, anon, authenticated;
 
-grant execute on function public.public_incidents_projection() to anon, authenticated;
-grant execute on function public.public_source_items_projection() to anon, authenticated;
-grant execute on function public.public_incident_sources_projection() to anon, authenticated;
-grant execute on function public.public_incident_history_projection() to anon, authenticated;
+grant execute on function public.public_incidents_projection() to anon, authenticated, service_role;
+grant execute on function public.public_source_items_projection() to anon, authenticated, service_role;
+grant execute on function public.public_incident_sources_projection() to anon, authenticated, service_role;
+grant execute on function public.public_incident_history_projection() to anon, authenticated, service_role;
 
 create or replace view public.public_incidents
 with (security_invoker = true)
@@ -232,7 +232,7 @@ revoke all on public.public_incidents, public.public_source_items,
   from public, anon, authenticated;
 grant select on public.public_incidents, public.public_source_items,
   public.public_incident_sources, public.public_incident_history
-  to anon, authenticated;
+  to anon, authenticated, service_role;
 
 -- Clear the two pre-existing mutable search_path warnings. Built-in functions
 -- remain available from pg_catalog, which PostgreSQL searches implicitly.
