@@ -83,8 +83,9 @@ describe("validation", () => {
     const r = reportSchema.parse({ ...validReport, district: "", source_url: "", occurred_at: "" });
     expect(r.district).toBeUndefined();
   });
-  it("allows freeform report text while validating provinces and links", () => {
-    expect(reportSchema.safeParse({ ...validReport, description: "Call me on 71234567 about it" }).success).toBe(true);
+  it("rejects contact details in public report text while validating provinces and links", () => {
+    expect(reportSchema.safeParse({ ...validReport, description: "Call me on 71234567 about it" }).success).toBe(false);
+    expect(reportSchema.safeParse({ ...validReport, title: "Call 71234567 for help" }).success).toBe(false);
     expect(reportSchema.safeParse({ ...validReport, province: "Atlantis" }).success).toBe(false);
     expect(reportSchema.safeParse({ ...validReport, source_url: "ftp://x" }).success).toBe(false);
   });
@@ -97,11 +98,12 @@ describe("validation", () => {
     const id = "6f1c1b0e-9c7b-4a43-8f55-0a3f6d3a2f10";
     expect(moderationSchema.safeParse({ target: "incident", id, action: "approve", title: "Call 71234567 for details" }).success).toBe(false);
     expect(moderationSchema.safeParse({ target: "source_item", id, action: "approve", summary: "Email help@example.org for updates" }).success).toBe(false);
-    expect(moderationSchema.safeParse({ target: "incident", id, action: "approve", title: "Road closed near Kagamuga" }).success).toBe(true);
+    expect(moderationSchema.safeParse({ target: "incident", id, action: "approve", title: "Road closed near Kagamuga" }).success).toBe(false);
+    expect(moderationSchema.safeParse({ target: "incident", id, action: "approve", title: "Road closed near Kagamuga", summary: "The road is blocked near the turn-off." }).success).toBe(true);
   });
   it("rejects unknown moderation actions for the target type", () => {
     const id = "6f1c1b0e-9c7b-4a43-8f55-0a3f6d3a2f10";
-    expect(moderationSchema.safeParse({ target: "incident", id, action: "approve" }).success).toBe(true);
+    expect(moderationSchema.safeParse({ target: "incident", id, action: "approve" }).success).toBe(false);
     expect(moderationSchema.safeParse({ target: "source_item", id, action: "resolve" }).success).toBe(false);
     expect(moderationSchema.safeParse({ target: "incident", id: "nope", action: "approve" }).success).toBe(false);
   });

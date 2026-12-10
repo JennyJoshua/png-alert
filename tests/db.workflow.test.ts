@@ -1,4 +1,6 @@
 import { describe, it, expect, beforeEach } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { PGlite } from "@electric-sql/pglite";
 import { freshDb, newUser, as, submit, moderate } from "./db-helpers";
 
@@ -45,8 +47,27 @@ describe("private report media storage", () => {
     expect((await db.query("select id from incidents")).rows).toHaveLength(0);
   });
 
+  it("rejects contact details through the media RPC before persisting an incident or media metadata", async () => {
+    const reporter = await newUser(db);
+    await expect(as(db, "service_role", () => db.query(
+      "select submit_incident_with_media($1,'roads_transport','Call 71234567 for help','Road is blocked near the turn-off, vehicles are turning back.','Western Highlands',null,'Kagamuga',null,null,'{}',$2,'image/jpeg',4096)",
+      [reporter, `${reporter}/11111111-1111-4111-8111-111111111111.jpg`]
+    ))).rejects.toThrow(/contact_info_not_allowed/);
+    expect((await db.query("select id from incidents")).rows).toHaveLength(0);
+    expect((await db.query("select id from media")).rows).toHaveLength(0);
+  });
+
   it("allows the media submission RPC only to service_role", async () => {
     const signature = "public.submit_incident_with_media(uuid,incident_category,text,text,text,text,text,timestamp with time zone,text,text[],text,text,integer)";
+    const grants = (await db.query<any>(
+      "select has_function_privilege('anon',$1,'EXECUTE') as anon_exec, has_function_privilege('authenticated',$1,'EXECUTE') as authenticated_exec, has_function_privilege('service_role',$1,'EXECUTE') as service_exec",
+      [signature]
+    )).rows[0];
+    expect(grants).toEqual({ anon_exec: false, authenticated_exec: false, service_exec: true });
+  });
+
+  it("allows the incident submission RPC only to service_role", async () => {
+    const signature = "public.submit_incident(uuid,public.incident_category,text,text,text,text,text,timestamp with time zone,text,text[])";
     const grants = (await db.query<any>(
       "select has_function_privilege('anon',$1,'EXECUTE') as anon_exec, has_function_privilege('authenticated',$1,'EXECUTE') as authenticated_exec, has_function_privilege('service_role',$1,'EXECUTE') as service_exec",
       [signature]
@@ -56,6 +77,40 @@ describe("private report media storage", () => {
 });
 
 describe("automatic community report publishing", () => {
+  it("rejects contact details and only exposes explicit public text", async () => {
+    const reporter = await newUser(db);
+    await expect(as(db, "service_role", () => db.query(
+      "select submit_incident($1,'roads_transport','Call 71234567 for help','Road is blocked near the turn-off.','Western Highlands',null,'Kagamuga',null,null,'{}')",
+      [reporter]
+    ))).rejects.toThrow(/contact_info_not_allowed/);
+
+    const id = (await as(db, "service_role", () => db.query<any>(
+      "select submit_incident($1,'roads_transport','Landslide blocks highway','Road is blocked near the turn-off, vehicles are turning back.','Western Highlands',null,'Kagamuga',null,null,'{}')",
+      [reporter]
+    ))).rows[0].submit_incident;
+    const row = (await publicRows("select title, summary from public_incidents where id = '" + id + "'"))[0];
+    expect(row).toEqual({
+      title: "Landslide blocks highway",
+      summary: "Road is blocked near the turn-off, vehicles are turning back.",
+    });
+
+    const pending = await submit(db, reporter, "A second road closure report", "Elsewhere");
+    await db.query("update incidents set public_title = null, public_summary = null where id = $1", [pending]);
+    await expect(db.query("update incidents set review_status = 'published', published_at = now() where id = $1", [pending]))
+      .rejects.toThrow(/public_wording_required/);
+  });
+
+  it("requires moderator-written public wording before approving a pending incident", async () => {
+    const reporter = await newUser(db), mod = await newUser(db, "moderator");
+    const id = await submit(db, reporter);
+    await expect(as(db, "service_role", () => db.query(
+      "select moderate_incident($1,$2,'approve',null,null,null,'{}'::jsonb)", [mod, id]
+    ))).rejects.toThrow(/public_wording_required/);
+    await moderate(db, mod, id, "approve", null, "Landslide blocks Highlands Highway", "Road is blocked near the turn-off.");
+    expect(await publicRows()).toHaveLength(1);
+  });
+
+
   it("publishes a submitted report immediately without moderator approval", async () => {
     const reporter = await newUser(db);
     const id = (await as(db, "service_role", () => db.query<any>(
@@ -63,7 +118,11 @@ describe("automatic community report publishing", () => {
       [reporter]
     ))).rows[0].submit_incident;
     const row = (await publicRows("select * from public_incidents where id = '" + id + "'"))[0];
-    expect(row).toMatchObject({ title: "Road closed after tribal fight", trust_label: "community_report" });
+    expect(row).toMatchObject({
+      title: "Road closed after tribal fight",
+      summary: "The road is blocked near the settlement and traffic cannot pass.",
+      trust_label: "community_report",
+    });
     const stored = (await db.query<any>("select review_status, published_at from incidents where id=$1", [id])).rows[0];
     expect(stored.review_status).toBe("published");
     expect(stored.published_at).not.toBeNull();
@@ -80,6 +139,12 @@ describe("report -> moderation -> public feed", () => {
     const rows = await publicRows();
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ title: "Landslide on Highlands Highway near Kagamuga", trust_label: "community_report", is_current: true, province: "Western Highlands" });
+
+    // The moderator dashboard uses service_role to read this same public view.
+    const serviceRows = await as(db, "service_role", async () =>
+      (await db.query<any>("select id from public_incidents")).rows
+    );
+    expect(serviceRows.map((row) => row.id)).toEqual([id]);
 
     const audit = (await db.query<any>("select actor_id, action from moderation_actions where target_id = $1", [id])).rows;
     expect(audit).toEqual([{ actor_id: mod, action: "approve" }]);
@@ -128,6 +193,45 @@ describe("report -> moderation -> public feed", () => {
 });
 
 describe("moderator-authored public text privacy", () => {
+  it("does not expose raw legacy text between the view and privacy migrations", async () => {
+    db = await freshDb(false);
+    const reporter = await newUser(db);
+    const id = await submit(db, reporter, "Reporter-only private headline", "Reporter-only private details.");
+    await db.query(
+      "update incidents set public_title = null, public_summary = null, review_status = 'published', published_at = now() where id = $1",
+      [id]
+    );
+
+    const beforePrivacyMigration = (await publicRows(
+      "select title, summary from public_incidents where id = '" + id + "'"
+    ))[0];
+    expect(beforePrivacyMigration).toEqual({
+      title: "Community report",
+      summary: "Public details are unavailable.",
+    });
+    expect(JSON.stringify(beforePrivacyMigration)).not.toContain("Reporter-only");
+
+    await db.exec(readFileSync(join(process.cwd(), "supabase/migrations/20261209100000_prevent_unreviewed_report_text.sql"), "utf8"));
+    const afterPrivacyMigration = (await publicRows(
+      "select title, summary from public_incidents where id = '" + id + "'"
+    ))[0];
+    expect(afterPrivacyMigration).toEqual(beforePrivacyMigration);
+  });
+
+  it("backfills legacy published reports with generic wording, never raw reporter text", async () => {
+    db = await freshDb(false);
+    const reporter = await newUser(db);
+    const id = await submit(db, reporter, "Reporter-only private headline", "Kagamuga");
+    await db.query(
+      "update incidents set title = $2, description = $3, public_title = null, public_summary = null, review_status = 'published', published_at = now() where id = $1",
+      [id, "Reporter-only private headline", "Reporter-only private details that were never approved."]
+    );
+    await db.exec(readFileSync(join(process.cwd(), "supabase/migrations/20261209100000_prevent_unreviewed_report_text.sql"), "utf8"));
+    const row = (await publicRows("select title, summary from public_incidents where id = '" + id + "'"))[0];
+    expect(row).toEqual({ title: "Community report", summary: "Public details are unavailable." });
+    expect(JSON.stringify(row)).not.toContain("Reporter-only");
+  });
+
   it("database constraints reject contact details in public incident and source text", async () => {
     const reporter = await newUser(db);
     const incident = await submit(db, reporter);
@@ -217,7 +321,7 @@ describe("confirmation, staleness and trust labels", () => {
     const id2 = (await as(db, "service_role", () => db.query<any>(
       "select submit_incident($1,'official_notices','Clinic hours changed','Clinic opens late this week while staff attend training.','Western Highlands',null,'Mount Hagen',null,null,'{}')", [reporter]))).rows[0].submit_incident;
     await db.query("update incidents set review_status='pending', published_at=null where id=$1", [id2]);
-    await moderate(db, mod, id2, "approve", null, null, null, { valid_until: new Date(Date.now() + 86400000).toISOString() });
+    await moderate(db, mod, id2, "approve", null, "Clinic hours changed", "Clinic opens late this week while staff attend training.", { valid_until: new Date(Date.now() + 86400000).toISOString() });
     expect((await publicRows("select * from public_incidents where title like 'Clinic%'"))[0].is_current).toBe(true);
   });
 });

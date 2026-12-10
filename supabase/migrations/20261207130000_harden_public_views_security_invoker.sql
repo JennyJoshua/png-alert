@@ -1,7 +1,7 @@
 -- Keep public read access limited to curated projections.
 -- The public views are SECURITY INVOKER, but their narrowly scoped projection
--- functions run as the trusted owner. The functions return only published,
--- moderator-approved fields; anonymous clients receive no base-table grants.
+-- functions run as the trusted owner. They return only explicit public fields;
+-- missing public wording uses generic text, never reporter-entered fallback.
 -- Every SECURITY DEFINER function pins search_path to the empty path and
 -- schema-qualifies application objects.
 
@@ -43,8 +43,10 @@ as $$
     select
       i.id,
       i.category,
-      coalesce(i.public_title, i.title) as title,
-      coalesce(i.public_summary, i.description) as summary,
+      case when i.public_title is null or public.contains_contact_info(i.public_title)
+        then 'Community report' else i.public_title end as title,
+      case when i.public_summary is null or public.contains_contact_info(i.public_summary)
+        then 'Public details are unavailable.' else i.public_summary end as summary,
       i.province,
       i.district,
       i.locality,
@@ -205,10 +207,10 @@ revoke all on function public.public_source_items_projection() from public, anon
 revoke all on function public.public_incident_sources_projection() from public, anon, authenticated;
 revoke all on function public.public_incident_history_projection() from public, anon, authenticated;
 
-grant execute on function public.public_incidents_projection() to anon, authenticated;
-grant execute on function public.public_source_items_projection() to anon, authenticated;
-grant execute on function public.public_incident_sources_projection() to anon, authenticated;
-grant execute on function public.public_incident_history_projection() to anon, authenticated;
+grant execute on function public.public_incidents_projection() to anon, authenticated, service_role;
+grant execute on function public.public_source_items_projection() to anon, authenticated, service_role;
+grant execute on function public.public_incident_sources_projection() to anon, authenticated, service_role;
+grant execute on function public.public_incident_history_projection() to anon, authenticated, service_role;
 
 create or replace view public.public_incidents
 with (security_invoker = true)
@@ -232,7 +234,7 @@ revoke all on public.public_incidents, public.public_source_items,
   from public, anon, authenticated;
 grant select on public.public_incidents, public.public_source_items,
   public.public_incident_sources, public.public_incident_history
-  to anon, authenticated;
+  to anon, authenticated, service_role;
 
 -- Clear the two pre-existing mutable search_path warnings. Built-in functions
 -- remain available from pg_catalog, which PostgreSQL searches implicitly.

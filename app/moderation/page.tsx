@@ -40,8 +40,8 @@ export default async function Moderation({ searchParams }: { searchParams: Promi
           {r.possible_duplicate_of && <span className="warn">Possible duplicate of {r.possible_duplicate_of}</span>}
           <p>{r.description}</p>
           {r.source_url && <a href={r.source_url} rel="nofollow noopener noreferrer" target="_blank">Reporter’s source link</a>}
-          <label>Public title <small>(optional rewrite)</small><input name="title" maxLength={120} /></label>
-          <label>Public summary <small>(optional rewrite)</small><textarea name="summary" maxLength={2000} /></label>
+          <label>Public title <small>(required for Approve; use wording safe for everyone to see)</small><input name="title" maxLength={120} /></label>
+          <label>Public summary <small>(required for Approve; do not include contact details or private information)</small><textarea name="summary" maxLength={2000} /></label>
           <label>Valid until <small>(optional, PNG time; for closures with a stated reopening)</small><input type="datetime-local" name="valid_until" /></label>
           <label>Merge into report ID <small>(published report, for Merge only)</small><input name="merge_into" /></label>
           <label>Reason<input name="reason" maxLength={500} /></label>
