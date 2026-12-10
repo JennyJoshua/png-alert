@@ -106,6 +106,13 @@ grant execute on function public.submit_incident(
   uuid, public.incident_category, text, text, text, text, text, timestamptz, text, text[]
 ) to service_role;
 
+-- The media wrapper is also SECURITY DEFINER. Keep its search path empty;
+-- all application objects in its body are already schema-qualified.
+alter function public.submit_incident_with_media(
+  uuid, public.incident_category, text, text, text, text, text,
+  timestamptz, text, text[], text, text, integer
+) set search_path = '';
+
 -- Never fall back to raw reporter-entered fields, including for legacy rows.
 create or replace function public.public_incidents_projection()
 returns table (
