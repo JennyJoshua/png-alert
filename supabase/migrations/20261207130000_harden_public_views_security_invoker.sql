@@ -1,7 +1,7 @@
 -- Keep public read access limited to curated projections.
 -- The public views are SECURITY INVOKER, but their narrowly scoped projection
--- functions run as the trusted owner. The functions return only published,
--- moderator-approved fields; anonymous clients receive no base-table grants.
+-- functions run as the trusted owner. They return only explicit public fields;
+-- missing public wording uses generic text, never reporter-entered fallback.
 -- Every SECURITY DEFINER function pins search_path to the empty path and
 -- schema-qualifies application objects.
 
@@ -43,8 +43,8 @@ as $$
     select
       i.id,
       i.category,
-      coalesce(i.public_title, i.title) as title,
-      coalesce(i.public_summary, i.description) as summary,
+      coalesce(i.public_title, 'Community report') as title,
+      coalesce(i.public_summary, 'Public details are unavailable.') as summary,
       i.province,
       i.district,
       i.locality,
