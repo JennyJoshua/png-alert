@@ -43,8 +43,8 @@ as $$
     select
       i.id,
       i.category,
-      coalesce(i.public_title, 'Community report') as title,
-      coalesce(i.public_summary, 'Public details are unavailable.') as summary,
+      case when i.public_title is null or public.contains_contact_info(i.public_title)\n        then 'Community report' else i.public_title end as title,
+      case when i.public_summary is null or public.contains_contact_info(i.public_summary)\n        then 'Public details are unavailable.' else i.public_summary end as summary,
       i.province,
       i.district,
       i.locality,
