@@ -47,6 +47,16 @@ describe("private report media storage", () => {
     expect((await db.query("select id from incidents")).rows).toHaveLength(0);
   });
 
+  it("rejects contact details through the media RPC before persisting an incident or media metadata", async () => {
+    const reporter = await newUser(db);
+    await expect(as(db, "service_role", () => db.query(
+      "select submit_incident_with_media($1,'roads_transport','Call 71234567 for help','Road is blocked near the turn-off, vehicles are turning back.','Western Highlands',null,'Kagamuga',null,null,'{}',$2,'image/jpeg',4096)",
+      [reporter, `${reporter}/11111111-1111-4111-8111-111111111111.jpg`]
+    ))).rejects.toThrow(/contact_info_not_allowed/);
+    expect((await db.query("select id from incidents")).rows).toHaveLength(0);
+    expect((await db.query("select id from media")).rows).toHaveLength(0);
+  });
+
   it("allows the media submission RPC only to service_role", async () => {
     const signature = "public.submit_incident_with_media(uuid,incident_category,text,text,text,text,text,timestamp with time zone,text,text[],text,text,integer)";
     const grants = (await db.query<any>(
@@ -177,6 +187,31 @@ describe("report -> moderation -> public feed", () => {
 });
 
 describe("moderator-authored public text privacy", () => {
+  it("does not expose raw legacy text between the view and privacy migrations", async () => {
+    db = await freshDb(false);
+    const reporter = await newUser(db);
+    const id = await submit(db, reporter, "Reporter-only private headline", "Reporter-only private details.");
+    await db.query(
+      "update incidents set public_title = null, public_summary = null, review_status = 'published', published_at = now() where id = $1",
+      [id]
+    );
+
+    const beforePrivacyMigration = (await publicRows(
+      "select title, summary from public_incidents where id = '" + id + "'"
+    ))[0];
+    expect(beforePrivacyMigration).toEqual({
+      title: "Community report",
+      summary: "Public details are unavailable.",
+    });
+    expect(JSON.stringify(beforePrivacyMigration)).not.toContain("Reporter-only");
+
+    await db.exec(readFileSync(join(process.cwd(), "supabase/migrations/20261209100000_prevent_unreviewed_report_text.sql"), "utf8"));
+    const afterPrivacyMigration = (await publicRows(
+      "select title, summary from public_incidents where id = '" + id + "'"
+    ))[0];
+    expect(afterPrivacyMigration).toEqual(beforePrivacyMigration);
+  });
+
   it("backfills legacy published reports with generic wording, never raw reporter text", async () => {
     db = await freshDb(false);
     const reporter = await newUser(db);
