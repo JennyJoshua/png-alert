@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
 import { freshDb, newUser, as, submit, moderate } from "./db-helpers";
 
-let db: PGlite, reporter: string, other: string, mod: string, pendingId: string, publishedId: string;
+let db: PGlite, reporter: string, other: string, mod: string, pendingId: string, publishedId: string, publishedSourceId: string;
 
 beforeAll(async () => {
   db = await freshDb();
@@ -10,6 +10,23 @@ beforeAll(async () => {
   pendingId = await submit(db, reporter, "Pending report that is private", "Elsewhere");
   publishedId = await submit(db, other);
   await moderate(db, mod, publishedId, "approve");
+
+  publishedSourceId = (await db.query<any>(
+    "insert into source_items (platform,url,canonical_url,submitter_context,province,locality,title,summary,submitted_by,review_status,published_at) values ('news','https://news.example.org/published/1','https://news.example.org/published/1','Public source submitted for projection tests','Western Highlands','Mount Hagen','Published source headline','A published source summary.', $1,'published',now()) returning id",
+    [other]
+  )).rows[0].id;
+  const pendingSourceId = (await db.query<any>(
+    "insert into source_items (platform,url,canonical_url,submitter_context,province,locality,title,summary,submitted_by,review_status) values ('news','https://news.example.org/pending/1','https://news.example.org/pending/1','Private source submitted for projection tests','Western Highlands','Mount Hagen','Pending source headline','A pending source summary.', $1,'pending') returning id",
+    [reporter]
+  )).rows[0].id;
+  await db.query(
+    "insert into incident_sources (incident_id,source_item_id,linked_by) values ($1,$2,$3),($1,$4,$3),($5,$2,$3)",
+    [publishedId, publishedSourceId, mod, pendingSourceId, pendingId]
+  );
+  await db.query(
+    "insert into moderation_actions (actor_id,target_type,target_id,action,details) values ($1,'incident',$2,'approve','{}'::jsonb),($1,'incident',$3,'reject','{}'::jsonb)",
+    [mod, pendingId, publishedId]
+  );
 }, 60000);
 
 const denied = /permission denied|row-level security|violates|cannot update view/i;
@@ -31,6 +48,26 @@ describe("anonymous (public) client", () => {
     const src = await as(db, "anon", async () => (await db.query<any>("select * from public_source_items limit 0")).fields.map((f: any) => f.name));
     expect(src).not.toContain("submitted_by");
     expect(src).not.toContain("submitter_context");
+  });
+
+  it("keeps every public projection readable but limited to published records", async () => {
+    const visible = await as(db, "anon", async () => {
+      const incidents = (await db.query<any>("select id from public_incidents")).rows;
+      const sources = (await db.query<any>("select id from public_source_items")).rows;
+      const links = (await db.query<any>("select incident_id, id from public_incident_sources")).rows;
+      const history = (await db.query<any>("select incident_id, action from public_incident_history")).rows;
+      return { incidents, sources, links, history };
+    });
+
+    expect(visible.incidents.map((row) => row.id)).toEqual([publishedId]);
+    expect(visible.sources.map((row) => row.id)).toEqual([publishedSourceId]);
+    expect(visible.links).toEqual([{ incident_id: publishedId, id: publishedSourceId }]);
+    expect(visible.history.length).toBeGreaterThan(0);
+    expect(visible.history.every((row) => row.incident_id === publishedId)).toBe(true);
+    expect(visible.history.every((row) => [
+      "approve", "edit", "resolve", "expire", "corroborate",
+      "mark_official_source", "confirm_official",
+    ].includes(row.action))).toBe(true);
   });
 
   it("returns moderator-approved public wording without granting access to original submissions", async () => {
@@ -67,6 +104,21 @@ describe("anonymous (public) client", () => {
 });
 
 describe("authenticated (logged-in) client", () => {
+  it("preserves published public-feed access without widening authenticated base-table access", async () => {
+    const visible = await as(db, "authenticated", async () => ({
+      incidents: (await db.query<any>("select id from public_incidents")).rows,
+      sources: (await db.query<any>("select id from public_source_items")).rows,
+      links: (await db.query<any>("select incident_id, id from public_incident_sources")).rows,
+      history: (await db.query<any>("select incident_id, action from public_incident_history")).rows,
+    }), reporter);
+
+    expect(visible.incidents.map((row) => row.id)).toEqual([publishedId]);
+    expect(visible.sources.map((row) => row.id)).toEqual([publishedSourceId]);
+    expect(visible.links).toEqual([{ incident_id: publishedId, id: publishedSourceId }]);
+    expect(visible.history.length).toBeGreaterThan(0);
+    expect(visible.history.every((row) => row.incident_id === publishedId)).toBe(true);
+  });
+
   it("sees only its own rows in base tables", async () => {
     const own = await as(db, "authenticated", async () => (await db.query<any>("select id from incidents")).rows, reporter);
     expect(own.map((r) => r.id)).toEqual([pendingId]);
