@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 26
       - name: Record toolchain
         run: |
           node --version
@@ -68,7 +68,7 @@ jobs:
           const output = [
             '# PNG Alert dependency audit',
             '',
-            'Generated from the committed package-lock.json using Node 22 and npm audit.',
+            'Generated from the committed package-lock.json using Node 26 and npm audit.',
             '',
             report('All dependencies (production + development)', 'npm-audit-all.json', 'npm-audit-all.exit'),
             '',
