@@ -1,0 +1,129 @@
+name: Dependency security audit
+
+on:
+  pull_request:
+    paths:
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/dependency-audit.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - name: Record toolchain
+        run: |
+          node --version
+          npm --version
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Run complete dependency audit
+        shell: bash
+        run: |
+          set +e
+          npm audit --json > npm-audit-all.json
+          echo "$?" > npm-audit-all.exit
+          npm audit --omit=dev --json > npm-audit-production.json
+          echo "$?" > npm-audit-production.exit
+          exit 0
+      - name: Build readable audit summary
+        if: always()
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          function read(file) {
+            try { return JSON.parse(fs.readFileSync(file, 'utf8')); }
+            catch (error) { return { parseError: String(error) }; }
+          }
+          function report(label, file, exitFile) {
+            const data = read(file);
+            const counts = data.metadata?.vulnerabilities || {};
+            const lines = [
+              '## ' + label,
+              '',
+              '| Severity | Count |',
+              '|---|---:|',
+              ...['critical','high','moderate','low','info'].map(k => '| ' + k + ' | ' + (counts[k] || 0) + ' |'),
+              '',
+              'Audit exit code: ' + (fs.existsSync(exitFile) ? fs.readFileSync(exitFile, 'utf8').trim() : 'not recorded'),
+              '',
+              '### Affected packages',
+              ''
+            ];
+            for (const [name, item] of Object.entries(data.vulnerabilities || {})) {
+              const via = (item.via || []).map(v => typeof v === 'string' ? v : v.title + (v.range ? ' (' + v.range + ')' : '')).join('; ');
+              lines.push('- **' + name + '** — ' + item.severity + '; direct: ' + item.isDirect + '; range: ' + item.range + '; fix available: ' + JSON.stringify(item.fixAvailable) + '; via: ' + via);
+            }
+            if (data.parseError) lines.push('Audit output parse error: ' + data.parseError);
+            return lines.join('\n');
+          }
+          const output = [
+            '# PNG Alert dependency audit',
+            '',
+            'Generated from the committed package-lock.json using Node 26 and npm audit.',
+            '',
+            report('All dependencies (production + development)', 'npm-audit-all.json', 'npm-audit-all.exit'),
+            '',
+            report('Production dependencies only', 'npm-audit-production.json', 'npm-audit-production.exit'),
+            ''
+          ].join('\n');
+          fs.writeFileSync('dependency-audit-summary.md', output);
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, output);
+          NODE
+      - name: Upload full audit evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: png-alert-dependency-audit
+          path: |
+            npm-audit-all.json
+            npm-audit-all.exit
+            npm-audit-production.json
+            npm-audit-production.exit
+            dependency-audit-summary.md
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Enforce dependency security threshold
+        if: always()
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          let failed = false;
+          for (const [label, file] of [
+            ['All dependencies', 'npm-audit-all.json'],
+            ['Production dependencies', 'npm-audit-production.json'],
+          ]) {
+            let data;
+            try {
+              data = JSON.parse(fs.readFileSync(file, 'utf8'));
+            } catch (error) {
+              console.error(label + ': audit report missing or invalid: ' + error.message);
+              failed = true;
+              continue;
+            }
+            const counts = data.metadata?.vulnerabilities;
+            if (!counts) {
+              console.error(label + ': audit report has no vulnerability summary.');
+              failed = true;
+              continue;
+            }
+            const high = Number(counts.high || 0);
+            const critical = Number(counts.critical || 0);
+            console.log(label + ': ' + critical + ' critical, ' + high + ' high.');
+            if (critical > 0 || high > 0) failed = true;
+          }
+          if (failed) {
+            console.error('Security gate failed: resolve all high and critical dependency vulnerabilities. Moderate/low findings remain visible in the uploaded evidence.');
+            process.exitCode = 1;
+          } else {
+            console.log('Security gate passed: no high or critical vulnerabilities in either audit.');
+          }
+          NODE
