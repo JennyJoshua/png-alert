@@ -140,6 +140,12 @@ describe("report -> moderation -> public feed", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ title: "Landslide on Highlands Highway near Kagamuga", trust_label: "community_report", is_current: true, province: "Western Highlands" });
 
+    // The moderator dashboard uses service_role to read this same public view.
+    const serviceRows = await as(db, "service_role", async () =>
+      (await db.query<any>("select id from public_incidents")).rows
+    );
+    expect(serviceRows.map((row) => row.id)).toEqual([id]);
+
     const audit = (await db.query<any>("select actor_id, action from moderation_actions where target_id = $1", [id])).rows;
     expect(audit).toEqual([{ actor_id: mod, action: "approve" }]);
   });
